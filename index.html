@@ -1,0 +1,1592 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Tickets SD">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0a0a0a">
+    <title>Gestão de Tickets SD</title>
+    <link rel="manifest" href='data:application/manifest+json,{"name":"Gestão de Tickets SD","short_name":"Tickets SD","start_url":".","display":"standalone","background_color":"%230a0a0a","theme_color":"%230a0a0a"}'>
+    <link rel="apple-touch-icon" href='data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180"><rect width="180" height="180" rx="36" fill="%230a0a0a"/><path d="M50 90 L75 115 L130 60" stroke="%23e94560" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'>
+    <style>
+        :root {
+            --bg: #0a0a0a; --surface: #111113; --surface-2: #16161a; --surface-3: #1c1c20;
+            --border: #1f1f23; --border-hover: #2a2a30;
+            --text: #ededed; --text-muted: #8b8b93; --text-dim: #5c5c66;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { height: 100%; overflow: hidden; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'SF Pro Display', sans-serif;
+            background: var(--bg); color: var(--text);
+            -webkit-font-smoothing: antialiased; font-size: 13px; line-height: 1.4;
+            display: flex; flex-direction: column;
+        }
+        button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+        input, select, textarea { font-family: inherit; color: inherit; }
+
+        .app-header {
+            display: flex; align-items: center; gap: 12px;
+            padding: 14px 24px; padding-top: calc(14px + env(safe-area-inset-top));
+            border-bottom: 1px solid var(--border); background: var(--bg); flex-shrink: 0;
+        }
+        .logo {
+            width: 32px; height: 32px; border-radius: 8px;
+            background: linear-gradient(135deg, #1a1a1d, #0f0f11);
+            border: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .logo svg { width: 16px; height: 16px; }
+        .app-title { display: flex; flex-direction: column; }
+        .app-title h1 { font-size: 14px; font-weight: 600; letter-spacing: -0.2px; line-height: 1.2; }
+        .app-title p { font-size: 11px; color: var(--text-dim); line-height: 1.2; }
+        .header-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+        .header-stats { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+        .header-stats .sep { color: var(--text-dim); }
+        .db-badge {
+            display: inline-flex; align-items: center; gap: 5px;
+            padding: 3px 8px; border-radius: 999px;
+            font-size: 10px; font-weight: 600;
+        }
+        .db-badge.online { background: rgba(16,185,129,0.12); color: #10b981; border: 1px solid rgba(16,185,129,0.3); }
+        .db-badge.offline { background: rgba(139,139,147,0.1); color: #8b8b93; border: 1px solid rgba(139,139,147,0.25); }
+        .db-badge.syncing { background: rgba(59,130,246,0.12); color: #3b82f6; border: 1px solid rgba(59,130,246,0.3); }
+        .db-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+        .db-badge.syncing .dot { animation: pulse 1s infinite; }
+
+        .btn-config {
+            display: flex; align-items: center; gap: 6px;
+            padding: 7px 12px; border-radius: 7px;
+            border: 1px solid var(--border); background: var(--surface);
+            font-size: 12px; font-weight: 500; transition: all 0.15s;
+        }
+        .btn-config:hover { background: var(--surface-2); border-color: var(--border-hover); }
+        .btn-config svg { width: 13px; height: 13px; }
+
+        .app-main {
+            flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+            padding: 20px 24px; padding-bottom: calc(20px + env(safe-area-inset-bottom));
+        }
+        .app-main::-webkit-scrollbar { width: 6px; }
+        .app-main::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+        .stats-grid { display: grid; gap: 10px; margin-bottom: 20px; }
+        .stat-card {
+            border-radius: 12px; padding: 14px 16px;
+            display: flex; align-items: center; gap: 12px;
+            transition: all 0.2s; cursor: pointer;
+            border: 1px solid var(--border); background: var(--surface);
+        }
+        .stat-card:hover { transform: translateY(-1px); }
+        .stat-card.active { border-color: var(--glow); }
+        .stat-card.has-value { border-color: transparent; }
+        .stat-icon {
+            width: 30px; height: 30px; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            color: var(--glow); flex-shrink: 0;
+        }
+        .stat-icon svg { width: 16px; height: 16px; }
+        .stat-info { display: flex; flex-direction: column; gap: 1px; }
+        .stat-value { font-size: 18px; font-weight: 700; letter-spacing: -0.5px; line-height: 1; }
+        .stat-label { font-size: 11px; color: var(--text-muted); }
+
+        .tabs {
+            display: flex; gap: 3px; background: var(--surface);
+            border: 1px solid var(--border); border-radius: 9px;
+            padding: 3px; width: fit-content; margin-bottom: 16px;
+        }
+        .tab {
+            padding: 7px 14px; border-radius: 6px;
+            font-size: 12px; font-weight: 500; color: var(--text-muted);
+            transition: all 0.15s; display: flex; align-items: center; gap: 5px;
+        }
+        .tab:hover { color: var(--text); }
+        .tab.active { background: var(--surface-2); color: var(--text); box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset; }
+        .tab svg { width: 12px; height: 12px; }
+
+        .page { display: none; }
+        .page.active { display: block; animation: fadeIn 0.15s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+
+        .toolbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+        .search { flex: 1; min-width: 200px; position: relative; }
+        .search svg {
+            position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+            width: 13px; height: 13px; color: var(--text-dim);
+        }
+        .search input {
+            width: 100%; padding: 8px 10px 8px 32px;
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: 8px; font-size: 12px; outline: none; transition: all 0.15s;
+        }
+        .search input:focus { border-color: var(--border-hover); background: var(--surface-2); }
+        .search input::placeholder { color: var(--text-dim); }
+        .select {
+            padding: 8px 28px 8px 12px; background: var(--surface);
+            border: 1px solid var(--border); border-radius: 8px;
+            font-size: 12px; outline: none; appearance: none; cursor: pointer;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%238b8b93' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+            background-repeat: no-repeat; background-position: right 10px center;
+        }
+        .select:hover { border-color: var(--border-hover); }
+        .icon-btn {
+            width: 34px; height: 34px; border-radius: 8px;
+            background: var(--surface); border: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: center;
+            color: var(--text-muted); transition: all 0.15s;
+        }
+        .icon-btn:hover { background: var(--surface-2); color: var(--text); border-color: var(--border-hover); }
+        .icon-btn svg { width: 13px; height: 13px; }
+        .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn-new {
+            display: flex; align-items: center; gap: 5px;
+            padding: 0 14px; height: 34px; border-radius: 8px;
+            background: var(--text); color: var(--bg);
+            font-size: 12px; font-weight: 600; transition: all 0.15s;
+        }
+        .btn-new:hover { opacity: 0.88; }
+        .btn-new svg { width: 12px; height: 12px; }
+
+        .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+        table { width: 100%; border-collapse: collapse; }
+        thead th {
+            text-align: left; padding: 10px 16px;
+            font-size: 10px; font-weight: 600; color: var(--text-muted);
+            text-transform: uppercase; letter-spacing: 0.5px;
+            border-bottom: 1px solid var(--border); background: var(--surface);
+        }
+        thead th.col-center { text-align: center; }
+        tbody td {
+            padding: 10px 16px; font-size: 12px;
+            border-bottom: 1px solid var(--border); color: var(--text);
+        }
+        tbody td.col-center { text-align: center; }
+        tbody tr { transition: background 0.1s; cursor: pointer; }
+        tbody tr:hover { background: var(--surface-2); }
+        tbody tr:last-child td { border-bottom: none; }
+
+        .ticket-id { font-family: 'SF Mono', 'Consolas', monospace; font-size: 12px; font-weight: 600; color: var(--text); }
+        .ticket-date { color: var(--text-muted); font-size: 11px; }
+        .ticket-equip { color: var(--text-muted); font-size: 11px; }
+        .ticket-ns {
+            font-family: 'SF Mono', 'Consolas', monospace;
+            font-size: 11px; font-weight: 600; color: var(--text);
+            background: var(--surface-2);
+            padding: 3px 10px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            display: inline-block;
+        }
+        .ticket-balcao, .ticket-contacto { color: var(--text-muted); font-size: 11px; }
+
+        .pill {
+            display: inline-flex; align-items: center; gap: 5px;
+            padding: 3px 8px; border-radius: 999px;
+            font-size: 10px; font-weight: 600; border: 1px solid;
+        }
+        .pill-dot { width: 5px; height: 5px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+        .empty { padding: 48px 20px; text-align: center; color: var(--text-dim); font-size: 12px; }
+        .empty svg { width: 28px; height: 28px; margin-bottom: 10px; opacity: 0.4; }
+        .table-footer { padding: 10px 16px; font-size: 11px; color: var(--text-dim); border-top: 1px solid var(--border); background: var(--surface); }
+
+        .contact-name-cell { color: var(--text-muted); font-size: 11px; font-weight: 500; }
+        .contact-detail-cell { color: var(--text-muted); font-size: 11px; }
+        .contact-tickets-badge {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 22px; height: 20px; padding: 0 6px;
+            background: var(--surface-2); border: 1px solid var(--border);
+            border-radius: 999px; font-size: 10px; font-weight: 600; color: var(--text-muted);
+        }
+        .contact-link { color: #3b82f6; text-decoration: none; font-size: 11px; }
+        .contact-link:hover { text-decoration: underline; }
+        .sd-link {
+            font-family: 'SF Mono', 'Consolas', monospace;
+            font-size: 12px; color: #3b82f6; text-decoration: none; font-weight: 600;
+            padding: 2px 6px; border-radius: 4px; transition: background 0.15s;
+        }
+        .sd-link:hover { background: rgba(59,130,246,0.15); }
+        .sd-list { display: flex; flex-wrap: wrap; gap: 4px; }
+
+        .import-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+        .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+        .card-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+        .card-title svg { width: 14px; height: 14px; color: var(--text-muted); }
+        .card-subtitle { font-size: 11px; color: var(--text-dim); margin-bottom: 12px; }
+        .btn-sm {
+            padding: 6px 12px; border-radius: 7px;
+            font-size: 12px; font-weight: 500;
+            border: 1px solid var(--border); background: var(--surface-2);
+            transition: all 0.15s; display: flex; align-items: center; gap: 5px;
+        }
+        .btn-sm:hover { background: var(--border); }
+        .btn-sm svg { width: 11px; height: 11px; }
+        .btn-primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+        .btn-primary:hover { opacity: 0.88; }
+        textarea {
+            width: 100%; min-height: 300px;
+            background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+            padding: 12px; color: var(--text);
+            font-family: 'SF Mono', 'Consolas', monospace;
+            font-size: 12px; line-height: 1.5; resize: vertical; outline: none;
+        }
+        textarea:focus { border-color: var(--border-hover); }
+        textarea::placeholder { color: var(--text-dim); }
+        .card-actions { display: flex; gap: 6px; margin-top: 10px; }
+        .status-pills { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+        .status-pill {
+            padding: 4px 10px; border-radius: 999px;
+            font-size: 11px; font-weight: 500;
+            background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+        }
+        .status-pill.ok { color: #10b981; border-color: rgba(16,185,129,0.3); }
+        .status-pill.warn { color: #f59e0b; border-color: rgba(245,158,11,0.3); }
+        .result-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 8px; }
+        .result-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+        .result-id { font-family: 'SF Mono', 'Consolas', monospace; font-size: 12px; font-weight: 600; }
+        .badge { padding: 2px 7px; border-radius: 999px; font-size: 9px; font-weight: 600; }
+        .badge.conf { background: rgba(16,185,129,0.15); color: #10b981; }
+        .badge.dup { background: rgba(245,158,11,0.15); color: #f59e0b; }
+        .result-row { display: flex; font-size: 11px; line-height: 1.6; }
+        .result-row .k { color: var(--text-dim); min-width: 80px; }
+        .result-row .v { color: var(--text); flex: 1; }
+        .result-row.avaria .v { color: #f59e0b; }
+        .import-footer {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 10px; margin-top: 14px; padding-top: 12px;
+            border-top: 1px solid var(--border); flex-wrap: wrap;
+        }
+        .import-footer p { font-size: 11px; color: var(--text-dim); }
+
+        .modal-overlay {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            z-index: 100; align-items: center; justify-content: center; padding: 16px;
+        }
+        .modal-overlay.active { display: flex; animation: fadeIn 0.15s ease; }
+        .modal {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: 14px; padding: 20px;
+            width: 100%; max-width: 400px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+        .modal h3 { font-size: 14px; font-weight: 600; margin-bottom: 16px; }
+        .field { margin-bottom: 12px; }
+        .field label { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 5px; font-weight: 500; }
+        .field input[type="text"], .field input[type="password"] {
+            width: 100%; padding: 8px 10px;
+            background: var(--bg); border: 1px solid var(--border);
+            border-radius: 7px; font-size: 12px; outline: none;
+        }
+        .field input[type="text"]:focus, .field input[type="password"]:focus { border-color: var(--border-hover); }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 16px; }
+
+        .settings-modal { max-width: 520px; max-height: 90vh; overflow-y: auto; }
+        .settings-modal::-webkit-scrollbar { width: 5px; }
+        .settings-modal::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+        .settings-section {
+            margin-bottom: 20px; padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        .settings-section:last-of-type { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .settings-section-title {
+            font-size: 11px; font-weight: 600; color: var(--text-dim);
+            text-transform: uppercase; letter-spacing: 0.6px;
+            margin-bottom: 12px; display: flex; align-items: center; gap: 6px;
+        }
+        .settings-section-title svg { width: 12px; height: 12px; }
+        .status-list { display: flex; flex-direction: column; gap: 6px; }
+        .status-item {
+            display: flex; align-items: center; gap: 8px;
+            background: var(--bg); border: 1px solid var(--border);
+            border-radius: 8px; padding: 8px 10px;
+        }
+        .status-item-name {
+            flex: 1; font-size: 12px; font-weight: 500;
+            background: transparent; border: none; color: var(--text);
+            outline: none; min-height: 16px; padding: 2px 4px; border-radius: 4px;
+        }
+        .status-item-name:focus { background: var(--surface-2); }
+        .status-color-input {
+            width: 28px; height: 28px; border: none; border-radius: 6px;
+            cursor: pointer; background: none; padding: 0; flex-shrink: 0;
+        }
+        .status-color-input::-webkit-color-swatch-wrapper { padding: 2px; }
+        .status-color-input::-webkit-color-swatch { border: 1px solid var(--border); border-radius: 4px; }
+        .status-delete-btn {
+            width: 24px; height: 24px; border-radius: 6px;
+            display: flex; align-items: center; justify-content: center;
+            color: var(--text-dim); transition: all 0.15s; flex-shrink: 0;
+        }
+        .status-delete-btn:hover { background: var(--surface-2); color: #ef4444; }
+        .status-delete-btn svg { width: 12px; height: 12px; }
+        .status-delete-btn.locked { opacity: 0.25; pointer-events: none; }
+        .add-status-row { display: flex; gap: 6px; margin-top: 10px; align-items: center; }
+        .add-status-row input[type="text"] {
+            flex: 1; padding: 7px 10px;
+            background: var(--bg); border: 1px solid var(--border);
+            border-radius: 7px; font-size: 12px; outline: none; color: var(--text);
+        }
+        .add-status-row input[type="text"]:focus { border-color: var(--border-hover); }
+        .add-status-row input[type="text"]::placeholder { color: var(--text-dim); }
+        .add-status-row input[type="color"] {
+            width: 32px; height: 32px; border: none; border-radius: 7px;
+            cursor: pointer; background: none; padding: 0; flex-shrink: 0;
+        }
+        .add-status-row input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+        .add-status-row input[type="color"]::-webkit-color-swatch { border: 1px solid var(--border); border-radius: 5px; }
+
+        .supabase-status {
+            margin-top: 10px; padding: 12px 14px; border-radius: 8px;
+            font-size: 12px; display: none; line-height: 1.6;
+        }
+        .supabase-status.show { display: block; }
+        .supabase-status.success { background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.25); color: #10b981; }
+        .supabase-status.error { background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.25); color: #f87171; }
+        .supabase-status.loading { background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.25); color: #60a5fa; }
+        .supabase-status .status-header {
+            display: flex; align-items: center; gap: 8px; margin-bottom: 6px;
+            font-weight: 600; font-size: 12px;
+        }
+        .supabase-status .status-header svg { width: 14px; height: 14px; flex-shrink: 0; }
+        .supabase-status .status-body { color: var(--text-muted); font-size: 11px; line-height: 1.6; padding-left: 22px; }
+        .supabase-status .status-body strong { color: var(--text); font-weight: 600; }
+        .supabase-status .status-body a { color: #60a5fa; text-decoration: none; }
+        .supabase-status .status-body ul { margin: 6px 0; padding-left: 18px; }
+        .supabase-status .status-body li { margin-bottom: 4px; }
+        .supabase-status .status-body code {
+            background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px;
+            font-family: 'SF Mono', monospace; font-size: 10px;
+        }
+
+        .btn-connect {
+            display: flex; align-items: center; gap: 6px;
+            padding: 6px 12px; border-radius: 7px;
+            font-size: 11px; font-weight: 500;
+            border: 1px solid var(--border); background: var(--surface-2);
+            color: var(--text-muted); transition: all 0.15s; margin-top: 8px;
+        }
+        .btn-connect:hover { background: var(--border); color: var(--text); }
+        .btn-connect.connected { border-color: rgba(16,185,129,0.4); background: rgba(16,185,129,0.1); color: #10b981; }
+        .btn-connect svg { width: 12px; height: 12px; }
+
+        .sync-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+
+        .sql-box {
+            background: var(--bg); border: 1px solid var(--border);
+            border-radius: 8px; padding: 10px; margin-top: 10px;
+            font-family: 'SF Mono', monospace; font-size: 10px;
+            color: #10b981; line-height: 1.5; max-height: 180px;
+            overflow-y: auto; white-space: pre;
+        }
+
+        .toast {
+            position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(100px);
+            background: var(--surface-2); border: 1px solid var(--border);
+            padding: 10px 18px; border-radius: 10px;
+            font-size: 12px; color: var(--text);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            z-index: 200; transition: transform 0.3s ease;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .toast.show { transform: translateX(-50%) translateY(0); }
+        .toast.success { border-color: rgba(16,185,129,0.4); }
+        .toast.success svg { color: #10b981; }
+        .toast.error { border-color: rgba(239,68,68,0.4); }
+        .toast.error svg { color: #ef4444; }
+        .toast.info svg { color: #3b82f6; }
+        .toast svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+        .ticket-modal { max-width: 560px; max-height: 90vh; overflow-y: auto; padding: 0; }
+        .ticket-modal::-webkit-scrollbar { width: 5px; }
+        .ticket-modal::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+        .ticket-modal-header {
+            padding: 16px 20px 14px; border-bottom: 1px solid var(--border);
+            display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+            position: sticky; top: 0; background: var(--surface); z-index: 1;
+        }
+        .ticket-modal-header-left { flex: 1; }
+        .ticket-modal-id {
+            font-family: 'SF Mono', 'Consolas', monospace;
+            font-size: 14px; font-weight: 700; margin-bottom: 4px;
+            display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+        }
+        .ticket-modal-date { font-size: 11px; color: var(--text-dim); }
+        .ticket-modal-close {
+            width: 28px; height: 28px; border-radius: 7px;
+            background: var(--surface-2); border: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: center;
+            color: var(--text-muted); transition: all 0.15s; flex-shrink: 0;
+        }
+        .ticket-modal-close:hover { background: var(--border); color: var(--text); }
+        .ticket-modal-close svg { width: 12px; height: 12px; }
+        .ticket-modal-body { padding: 16px 20px; }
+        .ticket-section { margin-bottom: 18px; }
+        .ticket-section:last-child { margin-bottom: 0; }
+        .ticket-section-title {
+            font-size: 10px; font-weight: 600; color: var(--text-dim);
+            text-transform: uppercase; letter-spacing: 0.6px;
+            margin-bottom: 10px; display: flex; align-items: center; gap: 6px;
+        }
+        .ticket-section-title svg { width: 12px; height: 12px; }
+        .ticket-info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .ticket-info-item {
+            background: var(--bg); border: 1px solid var(--border);
+            border-radius: 8px; padding: 8px 10px; transition: border-color 0.15s;
+        }
+        .ticket-info-item:hover { border-color: var(--border-hover); }
+        .ticket-info-item.full { grid-column: 1 / -1; }
+        .ticket-info-label { font-size: 10px; color: var(--text-dim); margin-bottom: 2px; font-weight: 500; }
+        .ticket-info-value {
+            font-size: 12px; color: var(--text); font-weight: 500;
+            word-break: break-word; outline: none; min-height: 16px; line-height: 1.4;
+            padding: 2px 0; border-radius: 4px; transition: background 0.15s;
+        }
+        .ticket-info-value:focus { background: var(--surface-2); }
+        .ticket-info-value[contenteditable="true"] { cursor: text; }
+        .ticket-info-value.empty { color: var(--text-dim); font-style: italic; }
+        .ticket-avaria-box { border-radius: 8px; padding: 10px 12px; }
+        .ticket-avaria-text { font-size: 12px; line-height: 1.5; outline: none; }
+        .ticket-avaria-text:focus { border-radius: 4px; padding: 2px 4px; margin: -2px -4px; }
+        .ticket-status-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+        .status-btn {
+            flex: 1; min-width: 100px; padding: 8px 10px; border-radius: 8px;
+            font-size: 11px; font-weight: 500;
+            border: 1px solid var(--border); background: var(--bg); color: var(--text-muted);
+            transition: all 0.15s;
+            display: flex; align-items: center; justify-content: center; gap: 5px;
+        }
+        .status-btn:hover { background: var(--surface-2); color: var(--text); }
+        .manage-statuses-btn {
+            margin-top: 8px; font-size: 10px; color: var(--text-dim);
+            padding: 4px 8px; border-radius: 6px;
+            border: 1px solid var(--border); background: transparent;
+            transition: all 0.15s; display: inline-flex; align-items: center; gap: 4px;
+        }
+        .manage-statuses-btn:hover { background: var(--surface-2); color: var(--text); border-color: var(--border-hover); }
+        .ticket-modal-footer {
+            padding: 12px 20px; border-top: 1px solid var(--border);
+            display: flex; justify-content: space-between; align-items: center; gap: 8px;
+            background: var(--surface); position: sticky; bottom: 0;
+        }
+        .save-indicator { font-size: 11px; color: #10b981; opacity: 0; transition: opacity 0.3s; }
+        .save-indicator.show { opacity: 1; }
+
+        @media (max-width: 900px) {
+            .stats-grid { grid-template-columns: repeat(3, 1fr); }
+            .import-grid { grid-template-columns: 1fr; }
+            .app-header { padding: 12px 16px; padding-top: calc(12px + env(safe-area-inset-top)); }
+            .app-main { padding: 14px 16px; }
+            .header-stats { display: none; }
+        }
+        @media (max-width: 600px) {
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+            .tabs { width: 100%; }
+            .tab { flex: 1; text-align: center; justify-content: center; }
+            .search { min-width: 100%; }
+            .toolbar { gap: 6px; }
+            .select { flex: 1; }
+            table { font-size: 11px; }
+            thead th, tbody td { padding: 8px 10px; }
+            .hide-mobile { display: none; }
+            .ticket-info-grid { grid-template-columns: 1fr; }
+            .ticket-modal { max-width: 100%; border-radius: 14px 14px 0 0; }
+            .modal-overlay { align-items: flex-end; padding: 0; }
+        }
+
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+    </style>
+</head>
+<body>
+
+    <header class="app-header">
+        <div class="logo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+            </svg>
+        </div>
+        <div class="app-title">
+            <h1>Gestão de Tickets SD</h1>
+            <p>Controlo de pedidos de assistência técnica</p>
+        </div>
+        <div class="header-right">
+            <div class="header-stats">
+                <span id="headerTicketCount">0 tickets</span>
+                <span class="sep">·</span>
+                <span id="headerContactCount">0 contactos</span>
+                <span class="sep">·</span>
+                <span class="db-badge offline" id="dbBadge">
+                    <span class="dot"></span>
+                    <span id="dbBadgeText">Local</span>
+                </span>
+            </div>
+            <button class="btn-config" onclick="openSettings()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="5"/>
+                    <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+                    <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+                </svg>
+                Configuração
+            </button>
+        </div>
+    </header>
+
+    <main class="app-main">
+        <div class="stats-grid" id="statsGrid"></div>
+
+        <div class="tabs">
+            <button class="tab active" onclick="showPage('tickets', this)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 8h10M7 12h6"/></svg>
+                Tickets
+            </button>
+            <button class="tab" onclick="showPage('importar', this)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Importar
+            </button>
+            <button class="tab" onclick="showPage('contactos', this)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                Contactos
+            </button>
+        </div>
+
+        <!-- PAGE: TICKETS -->
+        <div class="page active" id="page-tickets">
+            <div class="toolbar">
+                <div class="search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="text" placeholder="Pesquisar ticket, contacto, marca, série..." id="ticketSearch" oninput="renderTicketsTable()">
+                </div>
+                <select class="select" id="filterStatus" onchange="renderTicketsTable()"></select>
+                <select class="select" id="sortBy" onchange="renderTicketsTable()">
+                    <option value="date-desc">Data receção</option>
+                    <option value="date-asc">Data ↑</option>
+                    <option value="id">Ticket</option>
+                </select>
+                <button class="icon-btn" title="Sincronizar com Supabase" onclick="manualSync()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                </button>
+                <button class="icon-btn" title="Exportar CSV" onclick="exportCSV()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                </button>
+                <button class="icon-btn" title="Importar CSV" onclick="document.getElementById('csvFile').click()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                </button>
+                <input type="file" id="csvFile" accept=".csv" style="display:none" onchange="importCSV(event)">
+                <button class="btn-new" onclick="showPage('importar', document.querySelectorAll('.tab')[1])">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Novo
+                </button>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Ticket</th>
+                            <th class="hide-mobile">Data</th>
+                            <th>Equipamento</th>
+                            <th class="hide-mobile col-center">N. Série</th>
+                            <th class="hide-mobile">Balcão</th>
+                            <th class="hide-mobile">Contacto</th>
+                            <th class="col-center">Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ticketsTableBody"></tbody>
+                </table>
+                <div class="table-footer" id="tableFooter">0 de 0 tickets · clica numa linha para ver detalhes</div>
+            </div>
+        </div>
+
+        <!-- PAGE: IMPORTAR -->
+        <div class="page" id="page-importar">
+            <div class="import-grid">
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+                            1. Cola o(s) email(s)
+                        </div>
+                        <button class="btn-sm" onclick="pasteFromClipboard()">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                            Colar
+                        </button>
+                    </div>
+                    <div class="card-subtitle">Podes colar um ou vários. Cada "SD-XXXXXX" é reconhecido como um ticket separado.</div>
+                    <textarea id="ticketInput" placeholder="SD-2026211227&#10;TIPO: MultiFunction Printer&#10;MARCA: Canon&#10;..."></textarea>
+                    <div class="card-actions">
+                        <button class="btn-sm btn-primary" onclick="extractTickets()">Extrair dados</button>
+                        <button class="btn-sm" onclick="clearAll()">Limpar</button>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                            2. Confirma e importa
+                        </div>
+                    </div>
+                    <div class="status-pills" id="statusPills" style="display:none;">
+                        <span class="status-pill" id="pillCount">0 tickets</span>
+                        <span class="status-pill ok" id="pillConfidence">Confiança 0%</span>
+                        <span class="status-pill warn" id="pillDup" style="display:none;">0 duplicados</span>
+                    </div>
+                    <div id="ticketsContainer">
+                        <div style="padding:32px 16px; text-align:center; color:var(--text-dim); font-size:12px;">Cola um email e clica em Extrair dados.</div>
+                    </div>
+                    <div class="import-footer" id="importActions" style="display:none;">
+                        <p>Podes importar diretamente ou abrir no formulário para afinar.</p>
+                        <div style="display:flex; gap:6px;">
+                            <button class="btn-sm" onclick="openInForm()">Abrir no formulário</button>
+                            <button class="btn-sm btn-primary" onclick="importTickets()">Importar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PAGE: CONTACTOS -->
+        <div class="page" id="page-contactos">
+            <div class="toolbar">
+                <div class="search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="text" placeholder="Pesquisar SD, nome, instituição, local, email, telemóvel..." id="contactSearch" oninput="renderContacts()">
+                </div>
+                <select class="select" id="contactSortBy" onchange="renderContacts()">
+                    <option value="name">Nome A-Z</option>
+                    <option value="name-desc">Nome Z-A</option>
+                    <option value="tickets">Mais tickets</option>
+                    <option value="tickets-asc">Menos tickets</option>
+                </select>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>SD</th>
+                            <th>Nome</th>
+                            <th class="hide-mobile">Instituição</th>
+                            <th class="hide-mobile">Local</th>
+                            <th>Telemóvel</th>
+                            <th class="hide-mobile">Email</th>
+                            <th>Tickets</th>
+                        </tr>
+                    </thead>
+                    <tbody id="contactsTableBody"></tbody>
+                </table>
+                <div class="table-footer" id="contactsFooter">0 contactos</div>
+            </div>
+        </div>
+    </main>
+
+    <!-- SETTINGS MODAL -->
+    <div class="modal-overlay" id="settingsModal">
+        <div class="modal settings-modal" id="settingsModalContent"></div>
+    </div>
+
+    <!-- TICKET DETAIL MODAL -->
+    <div class="modal-overlay" id="ticketModal">
+        <div class="modal ticket-modal" id="ticketModalContent"></div>
+    </div>
+
+    <!-- TOAST -->
+    <div class="toast" id="toast">
+        <svg id="toastIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span id="toastText"></span>
+    </div>
+
+    <script>
+        // ===================== STATE =====================
+        let tickets = [];
+        let parsedTickets = [];
+        let currentFilter = 'all';
+        let currentTicketId = null;
+        let saveTimeout = null;
+        let supabaseConnected = false;
+        let toastTimeout = null;
+
+        // ===================== SUPABASE CONFIG =====================
+        const DEFAULT_SUPABASE_URL = 'https://xsfacuqfesmadmvjsfaj.supabase.co';
+        const DEFAULT_SUPABASE_KEY = 'sb_publishable_riF4QxIqIaoMe0u6QP9hsw_JavsTvgR';
+
+        // Pré-preencher no primeiro uso
+        if (!localStorage.getItem('supabaseUrl')) localStorage.setItem('supabaseUrl', DEFAULT_SUPABASE_URL);
+        if (!localStorage.getItem('supabaseKey')) localStorage.setItem('supabaseKey', DEFAULT_SUPABASE_KEY);
+
+        function getSbUrl() { return localStorage.getItem('supabaseUrl') || ''; }
+        function getSbKey() { return localStorage.getItem('supabaseKey') || ''; }
+        function isSupabaseConfigured() { return getSbUrl() && getSbKey(); }
+
+        // Wrapper para pedidos ao Supabase
+        async function sb(endpoint, options = {}) {
+            const url = getSbUrl().replace(/\/$/, '') + '/rest/v1/' + endpoint;
+            const res = await fetch(url, {
+                ...options,
+                headers: {
+                    'apikey': getSbKey(),
+                    'Authorization': 'Bearer ' + getSbKey(),
+                    'Content-Type': 'application/json',
+                    ...(options.headers || {})
+                }
+            });
+            if (!res.ok) {
+                const text = await res.text();
+                throw new Error(`HTTP ${res.status}: ${text}`);
+            }
+            if (res.status === 204) return null;
+            return await res.json();
+        }
+
+        // ===================== SUPABASE OPERATIONS =====================
+        async function supabaseFetchAll() {
+            // select=* order=data desc
+            return await sb('tickets?select=*&order=data.desc');
+        }
+
+        async function supabaseUpsert(ticket) {
+            // upsert com on_conflict=id
+            const payload = {
+                id: ticket.id,
+                data: ticket.data,
+                tipo: ticket.tipo || '',
+                marca: ticket.marca || '',
+                modelo: ticket.modelo || '',
+                n_serie: ticket.nSerie || '',
+                orgao: ticket.orgao || '',
+                local: ticket.local || '',
+                contacto: ticket.contacto || '',
+                telemovel: ticket.telemovel || '',
+                email: ticket.email || '',
+                avaria: ticket.avaria || '',
+                estado: ticket.estado || 'aberto'
+            };
+            return await sb('tickets?on_conflict=id', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                body: JSON.stringify(payload)
+            });
+        }
+
+        async function supabaseDelete(id) {
+            return await sb('tickets?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+        }
+
+        async function supabaseUpdate(id, fields) {
+            const payload = {};
+            for (const k in fields) {
+                if (k === 'nSerie') payload.n_serie = fields[k];
+                else payload[k] = fields[k];
+            }
+            return await sb('tickets?id=eq.' + encodeURIComponent(id), {
+                method: 'PATCH',
+                headers: { 'Prefer': 'return=representation' },
+                body: JSON.stringify(payload)
+            });
+        }
+
+        // ===================== SYNC =====================
+        async function pullFromSupabase() {
+            if (!isSupabaseConfigured()) return false;
+            try {
+                setSyncing(true);
+                const rows = await supabaseFetchAll();
+                if (Array.isArray(rows)) {
+                    tickets = rows.map(r => ({
+                        id: r.id, data: r.data, tipo: r.tipo, marca: r.marca,
+                        modelo: r.modelo, nSerie: r.n_serie || r.nSerie || '',
+                        orgao: r.orgao, local: r.local, contacto: r.contacto,
+                        telemovel: r.telemovel, email: r.email, avaria: r.avaria,
+                        estado: r.estado || 'aberto'
+                    }));
+                    saveToStorage();
+                    supabaseConnected = true;
+                    localStorage.setItem('supabaseConnected', 'true');
+                    renderAll();
+                    setSyncing(false, true);
+                    return true;
+                }
+                setSyncing(false, false);
+                return false;
+            } catch (e) {
+                console.warn('Pull falhou:', e.message);
+                setSyncing(false, false);
+                return false;
+            }
+        }
+
+        async function pushAllToSupabase() {
+            if (!isSupabaseConfigured()) { toast('Configura o Supabase primeiro', 'error'); return; }
+            if (!tickets.length) { toast('Sem tickets para enviar', 'info'); return; }
+            try {
+                setSyncing(true);
+                let ok = 0, fail = 0;
+                for (const t of tickets) {
+                    try { await supabaseUpsert(t); ok++; }
+                    catch (e) { fail++; console.warn('Push falhou para', t.id, e.message); }
+                }
+                setSyncing(false, fail === 0);
+                toast(`${ok} enviado${ok>1?'s':''} para Supabase${fail?`, ${fail} falhou${fail>1?'aram':''}`:''}`, fail ? 'error' : 'success');
+            } catch (e) {
+                setSyncing(false, false);
+                toast('Erro na sincronização: ' + e.message, 'error');
+            }
+        }
+
+        async function manualSync() {
+            if (!isSupabaseConfigured()) { toast('Configura o Supabase em Configuração', 'error'); return; }
+            try {
+                setSyncing(true);
+                // 1) pull
+                const rows = await supabaseFetchAll();
+                // 2) push locais que não existem no cloud
+                const cloudIds = new Set((rows || []).map(r => r.id));
+                const toPush = tickets.filter(t => !cloudIds.has(t.id));
+                for (const t of toPush) { try { await supabaseUpsert(t); } catch(e){} }
+                // 3) re-pull
+                const rows2 = await supabaseFetchAll();
+                if (Array.isArray(rows2)) {
+                    tickets = rows2.map(r => ({
+                        id: r.id, data: r.data, tipo: r.tipo, marca: r.marca,
+                        modelo: r.modelo, nSerie: r.n_serie || r.nSerie || '',
+                        orgao: r.orgao, local: r.local, contacto: r.contacto,
+                        telemovel: r.telemovel, email: r.email, avaria: r.avaria,
+                        estado: r.estado || 'aberto'
+                    }));
+                    saveToStorage();
+                    supabaseConnected = true;
+                    localStorage.setItem('supabaseConnected', 'true');
+                    renderAll();
+                }
+                setSyncing(false, true);
+                toast('Sincronizado ✓', 'success');
+            } catch (e) {
+                setSyncing(false, false);
+                toast('Erro: ' + e.message, 'error');
+            }
+        }
+
+        function setSyncing(on, success) {
+            const badge = document.getElementById('dbBadge');
+            const text = document.getElementById('dbBadgeText');
+            if (on) {
+                badge.className = 'db-badge syncing';
+                text.textContent = 'A sincronizar...';
+            } else if (success) {
+                badge.className = 'db-badge online';
+                text.textContent = 'Supabase';
+            } else {
+                badge.className = 'db-badge offline';
+                text.textContent = 'Local';
+            }
+        }
+
+        // ===================== TOAST =====================
+        function toast(msg, type = 'info') {
+            const t = document.getElementById('toast');
+            const txt = document.getElementById('toastText');
+            const icon = document.getElementById('toastIcon');
+            t.className = 'toast show ' + type;
+            txt.textContent = msg;
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => { t.classList.remove('show'); }, 2500);
+        }
+
+        // ===================== STATUS =====================
+        const DEFAULT_STATUSES = [
+            { id: 'aberto', name: 'Aberto', color: '#f59e0b', locked: true },
+            { id: 'em-curso', name: 'Em Curso', color: '#3b82f6', locked: true },
+            { id: 'resolvido', name: 'Resolvido', color: '#10b981', locked: true },
+            { id: 'fechado', name: 'Fechado', color: '#8b8b93', locked: true }
+        ];
+
+        function getStatuses() {
+            try {
+                const saved = localStorage.getItem('ticket_statuses');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    DEFAULT_STATUSES.forEach(function(def) {
+                        if (!parsed.find(function(s) { return s.id === def.id; })) parsed.push(def);
+                    });
+                    return parsed;
+                }
+            } catch(e) {}
+            return JSON.parse(JSON.stringify(DEFAULT_STATUSES));
+        }
+        function saveStatuses(statuses) { localStorage.setItem('ticket_statuses', JSON.stringify(statuses)); }
+        function getStatusById(id) { return getStatuses().find(function(s) { return s.id === id; }) || { id: id, name: id, color: '#8b8b93' }; }
+        function generateStatusId(name) {
+            return name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        }
+
+        // ===================== NAV =====================
+        function showPage(page, tabEl) {
+            document.querySelectorAll('.page').forEach(function(p) { p.classList.remove('active'); });
+            document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
+            document.getElementById('page-' + page).classList.add('active');
+            if (tabEl) tabEl.classList.add('active');
+            if (page === 'contactos') renderContacts();
+        }
+
+        function filterByStatus(status) {
+            currentFilter = status;
+            document.getElementById('filterStatus').value = status;
+            document.querySelectorAll('.stat-card').forEach(function(c) { c.classList.remove('active'); });
+            const target = document.querySelector('.stat-card[data-filter="' + status + '"]');
+            if (target) target.classList.add('active');
+            showPage('tickets', document.querySelectorAll('.tab')[0]);
+            renderTicketsTable();
+        }
+
+        // ===================== SETTINGS =====================
+        const CREATE_TABLE_SQL = `-- Copia isto e cola no SQL Editor do Supabase
+create table if not exists public.tickets (
+  id text primary key,
+  data text,
+  tipo text,
+  marca text,
+  modelo text,
+  n_serie text,
+  orgao text,
+  local text,
+  contacto text,
+  telemovel text,
+  email text,
+  avaria text,
+  estado text default 'aberto'
+);
+
+alter table public.tickets enable row level security;
+
+create policy "anon_all" on public.tickets
+  for all using (true) with check (true);`;
+
+        function openSettings() {
+            const statuses = getStatuses();
+            const supabaseUrl = getSbUrl();
+            const supabaseKey = getSbKey();
+            const isConnected = localStorage.getItem('supabaseConnected') === 'true';
+
+            const statusesHtml = statuses.map(function(s) {
+                return '<div class="status-item" data-status-id="' + s.id + '">' +
+                    '<input type="text" class="status-item-name" value="' + s.name + '" onchange="updateStatusName(\'' + s.id + '\', this.value)" title="' + (s.locked ? 'Estado padrão' : '') + '">' +
+                    '<input type="color" class="status-color-input" value="' + s.color + '" onchange="updateStatusColor(\'' + s.id + '\', this.value)" title="Cor do estado">' +
+                    (s.locked
+                        ? '<div class="status-delete-btn locked" title="Estado padrão"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>'
+                        : '<button class="status-delete-btn" onclick="deleteStatus(\'' + s.id + '\')" title="Eliminar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>'
+                    ) +
+                '</div>';
+            }).join('');
+
+            document.getElementById('settingsModalContent').innerHTML =
+                '<h3>⚙️ Configuração</h3>' +
+                '<div class="settings-section" style="border-color: rgba(245,158,11,0.3); background: rgba(245,158,11,0.03); padding: 16px; border-radius: 10px;">' +
+                    '<div class="settings-section-title" style="color: #f59e0b;">' +
+                        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>' +
+                        'Estados dos Tickets' +
+                    '</div>' +
+                    '<div class="status-list">' + statusesHtml + '</div>' +
+                    '<div class="add-status-row">' +
+                        '<input type="text" id="newStatusName" placeholder="Nome do novo estado...">' +
+                        '<input type="color" id="newStatusColor" value="#a855f7" title="Cor">' +
+                        '<button class="btn-sm btn-primary" onclick="addStatus()">+ Adicionar</button>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="settings-section">' +
+                    '<div class="settings-section-title">' +
+                        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>' +
+                        'Supabase' +
+                    '</div>' +
+                    '<div class="field"><label>URL</label><input type="text" id="supabaseUrl" value="' + supabaseUrl + '" placeholder="https://xxxxx.supabase.co"></div>' +
+                    '<div class="field"><label>API Key (publishable/anon)</label><input type="password" id="supabaseKey" value="' + supabaseKey + '" placeholder="sb_publishable_..."></div>' +
+                    '<button class="btn-connect ' + (isConnected ? 'connected' : '') + '" id="btnConnect" onclick="testSupabaseConnection()">' +
+                        (isConnected
+                            ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Conectado — Testar novamente'
+                            : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg> Testar ligação'
+                        ) +
+                    '</button>' +
+                    '<div class="supabase-status" id="supabaseStatus"></div>' +
+                    '<div class="sync-actions">' +
+                        '<button class="btn-sm" onclick="pullFromSupabase(); closeSettings();">↓ Carregar do Supabase</button>' +
+                        '<button class="btn-sm" onclick="pushAllToSupabase(); closeSettings();">↑ Enviar para Supabase</button>' +
+                        '<button class="btn-sm" onclick="copyCreateSql()">📋 Copiar SQL (criar tabela)</button>' +
+                    '</div>' +
+                    '<div class="sql-box" id="sqlBox" style="display:none;"></div>' +
+                '</div>' +
+                '<div class="modal-actions"><button class="btn-sm" onclick="closeSettings()">Fechar</button></div>';
+
+            document.getElementById('settingsModal').classList.add('active');
+        }
+
+        function closeSettings() { document.getElementById('settingsModal').classList.remove('active'); }
+
+        function copyCreateSql() {
+            const box = document.getElementById('sqlBox');
+            if (box.style.display === 'block') { box.style.display = 'none'; return; }
+            box.textContent = CREATE_TABLE_SQL;
+            box.style.display = 'block';
+            navigator.clipboard.writeText(CREATE_TABLE_SQL).then(() => toast('SQL copiado! Cola no SQL Editor do Supabase', 'success'));
+        }
+
+        async function testSupabaseConnection() {
+            const url = document.getElementById('supabaseUrl').value.trim();
+            const key = document.getElementById('supabaseKey').value.trim();
+            const statusEl = document.getElementById('supabaseStatus');
+            const btnEl = document.getElementById('btnConnect');
+
+            if (!url || !key) {
+                statusEl.className = 'supabase-status show error';
+                statusEl.innerHTML = '<div class="status-header"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> Preenche URL e API Key</div>';
+                return;
+            }
+
+            const cleanUrl = url.endsWith('/') ? url.slice(0, -1) : url;
+            statusEl.className = 'supabase-status show loading';
+            statusEl.innerHTML = '<div class="status-header"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="animation: spin 1s linear infinite;"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg> A testar...</div>';
+            btnEl.disabled = true;
+
+            try {
+                const response = await fetch(cleanUrl + '/rest/v1/tickets?select=id&limit=1', {
+                    method: 'GET',
+                    headers: { 'apikey': key, 'Authorization': 'Bearer ' + key }
+                });
+
+                if (response.ok) {
+                    statusEl.className = 'supabase-status show success';
+                    statusEl.innerHTML = '<div class="status-header"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Ligação OK!</div><div class="status-body">Tabela <code>tickets</code> acessível. Tudo pronto para sincronizar.</div>';
+                    localStorage.setItem('supabaseConnected', 'true');
+                    localStorage.setItem('supabaseUrl', cleanUrl);
+                    localStorage.setItem('supabaseKey', key);
+                    supabaseConnected = true;
+                    btnEl.className = 'btn-connect connected';
+                    btnEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Conectado';
+                    setSyncing(false, true);
+                } else if (response.status === 404) {
+                    statusEl.className = 'supabase-status show error';
+                    statusEl.innerHTML = '<div class="status-header"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg> Tabela não existe</div>' +
+                        '<div class="status-body"><strong>Conexão OK mas falta a tabela <code>tickets</code>.</strong><br><br>Clica no botão <strong>"Copiar SQL"</strong> abaixo e cola no SQL Editor do Supabase:<br><ul><li>Dashboard → SQL Editor</li><li>Colar SQL</li><li>Run</li></ul></div>';
+                    localStorage.setItem('supabaseConnected', 'true');
+                    localStorage.setItem('supabaseUrl', cleanUrl);
+                    localStorage.setItem('supabaseKey', key);
+                    supabaseConnected = true;
+                    btnEl.className = 'btn-connect connected';
+                    btnEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Conectado (falta tabela)';
+                } else if (response.status === 401) {
+                    statusEl.className = 'supabase-status show error';
+                    statusEl.innerHTML = '<div class="status-header"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg> Erro 401 — Key inválida</div>' +
+                        '<div class="status-body">A key não foi aceite. Verifica se copiaste a <strong>publishable key</strong> completa (começa por <code>sb_publishable_</code>).</div>';
+                    supabaseConnected = false;
+                    btnEl.className = 'btn-connect';
+                    btnEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg> Testar ligação';
+                } else {
+                    throw new Error('HTTP ' + response.status);
+                }
+            } catch (err) {
+                statusEl.className = 'supabase-status show error';
+                statusEl.innerHTML = '<div class="status-header"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg> ' + err.message + '</div>';
+                supabaseConnected = false;
+                btnEl.className = 'btn-connect';
+                btnEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg> Testar ligação';
+            }
+            btnEl.disabled = false;
+        }
+
+        function addStatus() {
+            const nameInput = document.getElementById('newStatusName');
+            const colorInput = document.getElementById('newStatusColor');
+            const name = nameInput.value.trim();
+            if (!name) { nameInput.focus(); return; }
+            const statuses = getStatuses();
+            const id = generateStatusId(name);
+            if (statuses.find(function(s) { return s.id === id; })) { alert('Já existe um estado com esse nome.'); return; }
+            statuses.push({ id: id, name: name, color: colorInput.value, locked: false });
+            saveStatuses(statuses);
+            openSettings();
+            renderAll();
+        }
+
+        function updateStatusName(id, newName) {
+            const statuses = getStatuses();
+            const s = statuses.find(function(x) { return x.id === id; });
+            if (s) { s.name = newName.trim() || s.name; saveStatuses(statuses); renderAll(); }
+        }
+
+        function updateStatusColor(id, newColor) {
+            const statuses = getStatuses();
+            const s = statuses.find(function(x) { return x.id === id; });
+            if (s) { s.color = newColor; saveStatuses(statuses); renderAll(); if (currentTicketId) openTicketDetail(currentTicketId); }
+        }
+
+        function deleteStatus(id) {
+            const statuses = getStatuses();
+            const s = statuses.find(function(x) { return x.id === id; });
+            if (s && s.locked) return;
+            const inUse = tickets.some(function(t) { return t.estado === id; });
+            if (inUse && !confirm('Existem tickets com o estado "' + s.name + '". Continuar?')) return;
+            saveStatuses(statuses.filter(function(x) { return x.id !== id; }));
+            openSettings();
+            renderAll();
+        }
+
+        document.getElementById('settingsModal').addEventListener('click', function(e) { if (e.target === this) closeSettings(); });
+
+        // ===================== RENDER =====================
+        function renderStats() {
+            const statuses = getStatuses();
+            const grid = document.getElementById('statsGrid');
+            const totalCards = 1 + statuses.length;
+            if (totalCards <= 2) grid.style.gridTemplateColumns = 'repeat(2, 1fr)';
+            else if (totalCards <= 3) grid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+            else if (totalCards <= 4) grid.style.gridTemplateColumns = 'repeat(4, 1fr)';
+            else grid.style.gridTemplateColumns = 'repeat(5, 1fr)';
+
+            let html = '<div class="stat-card ' + (currentFilter === 'all' ? 'active' : '') + ' ' + (tickets.length > 0 ? 'has-value' : '') + '" data-filter="all" onclick="filterByStatus(\'all\')" style="--glow: #8b8b93;">' +
+                '<div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 8h10M7 12h6"/></svg></div>' +
+                '<div class="stat-info"><div class="stat-value">' + tickets.length + '</div><div class="stat-label">Total</div></div></div>';
+
+            statuses.forEach(function(s) {
+                const count = tickets.filter(function(t) { return t.estado === s.id; }).length;
+                html += '<div class="stat-card ' + (currentFilter === s.id ? 'active' : '') + ' ' + (count > 0 ? 'has-value' : '') + '" data-filter="' + s.id + '" onclick="filterByStatus(\'' + s.id + '\')" style="--glow: ' + s.color + ';">' +
+                    '<div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>' +
+                    '<div class="stat-info"><div class="stat-value">' + count + '</div><div class="stat-label">' + s.name + '</div></div></div>';
+            });
+            grid.innerHTML = html;
+        }
+
+        function renderFilterDropdown() {
+            const select = document.getElementById('filterStatus');
+            const statuses = getStatuses();
+            let html = '<option value="all">Todos os estados</option>';
+            statuses.forEach(function(s) { html += '<option value="' + s.id + '">' + s.name + '</option>'; });
+            select.innerHTML = html;
+            select.value = currentFilter;
+        }
+
+        function openTicketDetail(id) {
+            const t = tickets.find(function(x) { return x.id === id; });
+            if (!t) return;
+            currentTicketId = id;
+            const currentStatus = getStatusById(t.estado);
+            const formatDate = function(d) { if (!d) return '—'; return new Date(d).toLocaleDateString('pt-PT', { day: '2-digit', month: 'long', year: 'numeric' }); };
+            const ef = function(label, value, field, full) {
+                full = full || false;
+                return '<div class="ticket-info-item ' + (full ? 'full' : '') + '">' +
+                    '<div class="ticket-info-label">' + label + '</div>' +
+                    '<div class="ticket-info-value ' + (!value ? 'empty' : '') + '" contenteditable="true" data-field="' + field + '" onblur="onFieldEdit(\'' + t.id + '\', \'' + field + '\', this)">' + (value || '') + '</div></div>';
+            };
+            const statuses = getStatuses();
+            let statusButtonsHtml = '';
+            statuses.forEach(function(s) {
+                const isActive = t.estado === s.id;
+                const bg = isActive ? s.color + '18' : 'var(--bg)';
+                const border = isActive ? s.color : 'var(--border)';
+                const color = isActive ? s.color : 'var(--text-muted)';
+                const weight = isActive ? '600' : '500';
+                statusButtonsHtml += '<button class="status-btn" style="background: ' + bg + '; border-color: ' + border + '; color: ' + color + '; font-weight: ' + weight + ';" data-status="' + s.id + '" onclick="changeTicketStatus(\'' + t.id + '\', \'' + s.id + '\')">' + s.name + '</button>';
+            });
+
+            document.getElementById('ticketModalContent').innerHTML =
+                '<div class="ticket-modal-header">' +
+                    '<div class="ticket-modal-header-left">' +
+                        '<div class="ticket-modal-id">' + t.id + ' <span class="pill" style="color: ' + currentStatus.color + '; background: ' + currentStatus.color + '1a; border-color: ' + currentStatus.color + '40;"><span class="pill-dot" style="background: ' + currentStatus.color + ';"></span>' + currentStatus.name + '</span></div>' +
+                        '<div class="ticket-modal-date">Criado em ' + formatDate(t.data) + '</div>' +
+                    '</div>' +
+                    '<button class="ticket-modal-close" onclick="closeTicketDetail()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>' +
+                '</div>' +
+                '<div class="ticket-modal-body">' +
+                    '<div class="ticket-section"><div class="ticket-section-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Estado</div>' +
+                        '<div class="ticket-status-actions">' + statusButtonsHtml + '</div>' +
+                        '<div style="margin-top:8px; text-align:right;"><button class="manage-statuses-btn" onclick="closeTicketDetail(); openSettings();">⚙️ Gerir estados</button></div>' +
+                    '</div>' +
+                    '<div class="ticket-section"><div class="ticket-section-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>Equipamento</div>' +
+                        '<div class="ticket-info-grid">' + ef('Tipo', t.tipo, 'tipo') + ef('Marca', t.marca, 'marca') + ef('Modelo', t.modelo, 'modelo') + ef('N. Série', t.nSerie, 'nSerie') + '</div>' +
+                    '</div>' +
+                    '<div class="ticket-section"><div class="ticket-section-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Localização</div>' +
+                        '<div class="ticket-info-grid">' + ef('Instituição', t.orgao, 'orgao') + ef('Local', t.local, 'local', true) + '</div>' +
+                    '</div>' +
+                    '<div class="ticket-section"><div class="ticket-section-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Contacto</div>' +
+                        '<div class="ticket-info-grid">' + ef('Nome', t.contacto, 'contacto', true) + ef('Telemóvel', t.telemovel || '', 'telemovel') + ef('Email', t.email || '', 'email') + '</div>' +
+                    '</div>' +
+                    '<div class="ticket-section"><div class="ticket-section-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>Avaria</div>' +
+                        '<div class="ticket-avaria-box" style="background: ' + currentStatus.color + '0d; border: 1px solid ' + currentStatus.color + '40;">' +
+                            '<div class="ticket-avaria-text" style="color: ' + currentStatus.color + ';" contenteditable="true" data-field="avaria" onblur="onFieldEdit(\'' + t.id + '\', \'avaria\', this)">' + (t.avaria || '') + '</div></div>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="ticket-modal-footer"><span class="save-indicator" id="saveIndicator">✓ Guardado</span><button class="btn-sm" onclick="closeTicketDetail()">Fechar</button></div>';
+
+            document.getElementById('ticketModal').classList.add('active');
+        }
+
+        function onFieldEdit(id, field, el) {
+            const t = tickets.find(function(x) { return x.id === id; });
+            if (!t) return;
+            const value = el.textContent.trim();
+            if (t[field] !== value) {
+                t[field] = value;
+                saveToStorage();
+                showSaveIndicator();
+                renderTicketsTable();
+                renderContacts();
+                // Sync silencioso
+                if (supabaseConnected) {
+                    supabaseUpsert(t).catch(e => console.warn('Sync falhou:', e.message));
+                }
+            }
+        }
+
+        function showSaveIndicator() {
+            const ind = document.getElementById('saveIndicator');
+            if (!ind) return;
+            ind.classList.add('show');
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(function() { ind.classList.remove('show'); }, 1500);
+        }
+
+        function closeTicketDetail() { document.getElementById('ticketModal').classList.remove('active'); currentTicketId = null; }
+
+        function changeTicketStatus(id, status) {
+            const t = tickets.find(function(x) { return x.id === id; });
+            if (!t) return;
+            t.estado = status;
+            saveToStorage();
+            renderAll();
+            openTicketDetail(id);
+            if (supabaseConnected) {
+                supabaseUpsert(t).catch(e => console.warn('Sync falhou:', e.message));
+            }
+        }
+
+        document.getElementById('ticketModal').addEventListener('click', function(e) { if (e.target === this) closeTicketDetail(); });
+
+        // ===================== IMPORT =====================
+        async function pasteFromClipboard() {
+            try {
+                const text = await navigator.clipboard.readText();
+                document.getElementById('ticketInput').value = text;
+                extractTickets();
+            } catch (err) { alert('Não foi possível aceder à área de transferência.'); }
+        }
+
+        function extractTickets() {
+            const raw = document.getElementById('ticketInput').value.trim();
+            if (!raw) { clearResults(); return; }
+            if (!/SD-\d+/i.test(raw)) { alert('Nenhum "SD-XXXXXX" encontrado.'); return; }
+            const blocks = raw.split(/(?=SD-\d+)/i).filter(function(b) { return b.trim(); });
+            parsedTickets = blocks.map(parseTicketBlock).filter(function(b) { return b; });
+            renderParsedTickets();
+        }
+
+        function parseTicketBlock(block) {
+            const lines = block.split('\n').map(function(l) { return l.trim(); }).filter(function(l) { return l; });
+            const sdMatch = lines[0].match(/SD-(\d+)/i);
+            if (!sdMatch) return null;
+            const id = 'SD-' + sdMatch[1];
+            const t = { id: id, tipo: '', marca: '', modelo: '', nSerie: '', orgao: '', local: '', contacto: '', telemovel: '', email: '', avaria: '', estado: 'aberto', data: new Date().toISOString().slice(0,10) };
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                const nextLine = lines[i + 1] || '';
+                if (/^TIPO\s*:/i.test(line)) t.tipo = line.replace(/^TIPO\s*:\s*/i, '').trim();
+                else if (/^MARCA\s*:/i.test(line)) t.marca = line.replace(/^MARCA\s*:\s*/i, '').trim();
+                else if (/^MODELO\s*:/i.test(line)) t.modelo = line.replace(/^MODELO\s*:\s*/i, '').trim();
+                else if (/^N\.?\s*S[EÉ]RIE\s*:/i.test(line)) t.nSerie = line.replace(/^N\.?\s*S[EÉ]RIE\s*:\s*/i, '').trim();
+                else if (/^[ÓO]RG[AÃ]O\s*:/i.test(line)) t.orgao = line.replace(/^[ÓO]RG[AÃ]O\s*:\s*/i, '').trim();
+                else if (/^(LOCAL|MORADA)\s*:/i.test(line)) t.local = line.replace(/^(LOCAL|MORADA)\s*:\s*/i, '').trim();
+                else if (/^CONTACTO\s*:/i.test(line)) {
+                    const inlineContact = line.replace(/^CONTACTO\s*:\s*/i, '').trim();
+                    if (inlineContact) t.contacto = inlineContact;
+                    else if (nextLine && !/^[A-ZÁÉÍÓÚÂÊÔÃÕÇ]+\s*:/i.test(nextLine) && nextLine.trim()) { t.contacto = nextLine.trim(); i++; }
+                }
+                else if (/^TELE[MÓO]VEL\s*:/i.test(line) || /^TEL\s*:/i.test(line)) t.telemovel = line.replace(/^(TELE[MÓO]VEL|TEL)\s*:\s*/i, '').trim();
+                else if (/^EMAIL\s*:/i.test(line) || /^E-MAIL\s*:/i.test(line)) t.email = line.replace(/^(EMAIL|E-MAIL)\s*:\s*/i, '').trim();
+                else if (/^AVARIA\s*:/i.test(line)) t.avaria = line.replace(/^AVARIA\s*:\s*/i, '').trim();
+            }
+            const fields = [t.tipo, t.marca, t.modelo, t.nSerie, t.orgao, t.local, t.contacto, t.avaria];
+            t.confidence = Math.round(fields.filter(function(f) { return f; }).length / fields.length * 100);
+            t.isDuplicate = tickets.some(function(x) { return x.id === id; });
+            return t;
+        }
+
+        function renderParsedTickets() {
+            const container = document.getElementById('ticketsContainer');
+            const pills = document.getElementById('statusPills');
+            const actions = document.getElementById('importActions');
+            if (!parsedTickets.length) {
+                container.innerHTML = '<div style="padding:32px 16px; text-align:center; color:var(--text-dim); font-size:12px;">Nada extraído.</div>';
+                pills.style.display = 'none'; actions.style.display = 'none'; return;
+            }
+            pills.style.display = 'flex';
+            document.getElementById('pillCount').textContent = parsedTickets.length + ' ticket' + (parsedTickets.length > 1 ? 's' : '') + ' detetado' + (parsedTickets.length > 1 ? 's' : '');
+            const avg = Math.round(parsedTickets.reduce(function(s, t) { return s + t.confidence; }, 0) / parsedTickets.length);
+            document.getElementById('pillConfidence').textContent = 'Confiança ' + avg + '%';
+            const dupCount = parsedTickets.filter(function(t) { return t.isDuplicate; }).length;
+            document.getElementById('pillDup').style.display = dupCount ? 'inline-block' : 'none';
+            document.getElementById('pillDup').textContent = dupCount + ' duplicado' + (dupCount > 1 ? 's' : '');
+            container.innerHTML = parsedTickets.map(function(t) {
+                return '<div class="result-card"><div class="result-head"><span class="result-id">' + t.id + '</span><span class="badge conf">' + t.confidence + '%</span>' + (t.isDuplicate ? '<span class="badge dup">Duplicado</span>' : '') + '</div>' +
+                    '<div class="result-row"><span class="k">Equipamento:</span><span class="v">' + [t.tipo, t.marca, t.modelo].filter(function(f) { return f; }).join(' · ') + '</span></div>' +
+                    '<div class="result-row"><span class="k">N. Série:</span><span class="v">' + (t.nSerie || '—') + '</span></div>' +
+                    '<div class="result-row"><span class="k">Instituição:</span><span class="v">' + t.orgao + '</span></div>' +
+                    '<div class="result-row"><span class="k">Local:</span><span class="v">' + t.local + '</span></div>' +
+                    '<div class="result-row"><span class="k">Contacto:</span><span class="v">' + t.contacto + '</span></div>' +
+                    '<div class="result-row avaria"><span class="k">Avaria:</span><span class="v">' + t.avaria + '</span></div></div>';
+            }).join('');
+            actions.style.display = 'flex';
+        }
+
+        function clearAll() { document.getElementById('ticketInput').value = ''; clearResults(); }
+        function clearResults() {
+            parsedTickets = [];
+            document.getElementById('ticketsContainer').innerHTML = '<div style="padding:32px 16px; text-align:center; color:var(--text-dim); font-size:12px;">Cola um email e clica em Extrair dados.</div>';
+            document.getElementById('statusPills').style.display = 'none';
+            document.getElementById('importActions').style.display = 'none';
+        }
+        function openInForm() { alert('Formulário para ' + (parsedTickets[0] ? parsedTickets[0].id : '') + ' — a implementar'); }
+
+        async function importTickets() {
+            if (!parsedTickets.length) return;
+            parsedTickets.forEach(function(t) {
+                const existing = tickets.findIndex(function(x) { return x.id === t.id; });
+                if (existing >= 0) tickets[existing] = Object.assign({}, tickets[existing], t);
+                else tickets.push(t);
+            });
+            saveToStorage();
+            const toImport = parsedTickets.slice();
+            parsedTickets = [];
+            document.getElementById('ticketInput').value = '';
+            clearResults();
+            renderAll();
+            showPage('tickets', document.querySelectorAll('.tab')[0]);
+
+            // Sync ao Supabase
+            if (supabaseConnected) {
+                let ok = 0, fail = 0;
+                for (const t of toImport) {
+                    try { await supabaseUpsert(t); ok++; } catch(e) { fail++; }
+                }
+                toast(fail ? `${ok} importado(s), ${fail} falhou no Supabase` : `${ok} importado(s) e sincronizado(s) ✓`, fail ? 'error' : 'success');
+            } else {
+                toast(`${toImport.length} ticket(s) importado(s)`, 'success');
+            }
+        }
+
+        document.getElementById('ticketInput').addEventListener('paste', function() { setTimeout(extractTickets, 100); });
+
+        function formatEquipName(marca, modelo, tipo) {
+            var parts = [];
+            if (marca) parts.push(marca);
+            if (modelo) {
+                if (marca && modelo.toUpperCase().indexOf(marca.toUpperCase()) === 0) parts.push(modelo);
+                else parts.push(modelo);
+            }
+            if (parts.length === 0 && tipo) parts.push(tipo);
+            return parts.join(' ') || tipo || '—';
+        }
+
+        function renderTicketsTable() {
+            const tbody = document.getElementById('ticketsTableBody');
+            const search = document.getElementById('ticketSearch').value.toLowerCase();
+            const status = document.getElementById('filterStatus').value;
+            const sort = document.getElementById('sortBy').value;
+            let filtered = tickets.filter(function(t) {
+                const matchSearch = !search || t.id.toLowerCase().includes(search) || (t.marca||'').toLowerCase().includes(search) || (t.modelo||'').toLowerCase().includes(search) || (t.contacto||'').toLowerCase().includes(search) || (t.nSerie||'').toLowerCase().includes(search);
+                const matchStatus = status === 'all' || t.estado === status;
+                return matchSearch && matchStatus;
+            });
+            filtered.sort(function(a, b) {
+                if (sort === 'date-desc') return b.data.localeCompare(a.data);
+                if (sort === 'date-asc') return a.data.localeCompare(b.data);
+                return a.id.localeCompare(b.id);
+            });
+            if (!filtered.length) {
+                tbody.innerHTML = '<tr><td colspan="7"><div class="empty">' +
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 8h10M7 12h6"/></svg>' +
+                    '<div>' + (tickets.length ? 'Nenhum ticket corresponde ao filtro.' : 'Sem tickets. Importa um email, um CSV ou clica em Novo.') + '</div></div></td></tr>';
+            } else {
+                tbody.innerHTML = filtered.map(function(t) {
+                    const s = getStatusById(t.estado);
+                    const equipName = formatEquipName(t.marca, t.modelo, t.tipo);
+                    return '<tr onclick="openTicketDetail(\'' + t.id + '\')">' +
+                        '<td><span class="ticket-id">' + t.id + '</span></td>' +
+                        '<td class="hide-mobile"><span class="ticket-date">' + t.data + '</span></td>' +
+                        '<td><span class="ticket-equip">' + equipName + '</span></td>' +
+                        '<td class="hide-mobile col-center"><span class="ticket-ns">' + (t.nSerie || '—') + '</span></td>' +
+                        '<td class="hide-mobile"><span class="ticket-balcao">' + (t.orgao || '—') + '</span></td>' +
+                        '<td class="hide-mobile"><span class="ticket-contacto">' + (t.contacto || '—') + '</span></td>' +
+                        '<td class="col-center"><span class="pill" style="color: ' + s.color + '; background: ' + s.color + '1a; border-color: ' + s.color + '40;"><span class="pill-dot" style="background: ' + s.color + ';"></span>' + s.name + '</span></td>' +
+                    '</tr>';
+                }).join('');
+            }
+            document.getElementById('tableFooter').textContent = filtered.length + ' de ' + tickets.length + ' tickets · clica numa linha para ver detalhes';
+        }
+
+        function buildContactMap() {
+            const map = {};
+            tickets.forEach(function(t) {
+                if (!t.contacto) return;
+                const key = t.contacto.toLowerCase().trim();
+                if (!map[key]) map[key] = { nome: t.contacto, orgaos: new Set(), locais: new Set(), telemovel: '', email: '', count: 0, ticketIds: [] };
+                const c = map[key];
+                c.count++; c.ticketIds.push(t.id);
+                if (t.orgao) c.orgaos.add(t.orgao);
+                if (t.local) c.locais.add(t.local);
+                if (t.telemovel && !c.telemovel) c.telemovel = t.telemovel;
+                if (t.email && !c.email) c.email = t.email;
+            });
+            return Object.values(map);
+        }
+
+        function renderContacts() {
+            const tbody = document.getElementById('contactsTableBody');
+            const footer = document.getElementById('contactsFooter');
+            const search = (document.getElementById('contactSearch').value || '').toLowerCase().trim();
+            const sort = document.getElementById('contactSortBy').value;
+            let list = buildContactMap();
+            if (search) {
+                list = list.filter(function(c) {
+                    return c.nome.toLowerCase().includes(search) ||
+                        Array.from(c.orgaos).some(function(o) { return o.toLowerCase().includes(search); }) ||
+                        Array.from(c.locais).some(function(l) { return l.toLowerCase().includes(search); }) ||
+                        (c.telemovel && c.telemovel.toLowerCase().includes(search)) ||
+                        (c.email && c.email.toLowerCase().includes(search)) ||
+                        c.ticketIds.some(function(id) { return id.toLowerCase().includes(search); });
+                });
+            }
+            list.sort(function(a, b) {
+                if (sort === 'name') return a.nome.localeCompare(b.nome);
+                if (sort === 'name-desc') return b.nome.localeCompare(a.nome);
+                if (sort === 'tickets') return b.count - a.count;
+                if (sort === 'tickets-asc') return a.count - b.count;
+                return 0;
+            });
+            if (!list.length) {
+                tbody.innerHTML = '<tr><td colspan="7"><div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><div>' + (tickets.length ? 'Nenhum contacto corresponde à pesquisa.' : 'Sem contactos. Importa tickets primeiro.') + '</div></div></td></tr>';
+            } else {
+                tbody.innerHTML = list.map(function(c) {
+                    const orgaos = Array.from(c.orgaos).join(', ') || '—';
+                    const locais = Array.from(c.locais).join(', ') || '—';
+                    const telHtml = c.telemovel ? '<a class="contact-link" href="tel:' + c.telemovel.replace(/\s/g,'') + '" onclick="event.stopPropagation()">' + c.telemovel + '</a>' : '<span style="color:var(--text-dim)">—</span>';
+                    const emailHtml = c.email ? '<a class="contact-link" href="mailto:' + c.email + '" onclick="event.stopPropagation()">' + c.email + '</a>' : '<span style="color:var(--text-dim)">—</span>';
+                    const sdHtml = c.ticketIds.length === 1
+                        ? '<a class="sd-link" onclick="event.stopPropagation(); openTicketDetail(\'' + c.ticketIds[0] + '\')">' + c.ticketIds[0] + '</a>'
+                        : '<div class="sd-list">' + c.ticketIds.map(function(id) { return '<a class="sd-link" onclick="event.stopPropagation(); openTicketDetail(\'' + id + '\')">' + id + '</a>'; }).join('') + '</div>';
+                    return '<tr onclick="openContactTickets(\'' + c.ticketIds.join(',') + '\')">' +
+                        '<td>' + sdHtml + '</td>' +
+                        '<td><span class="contact-name-cell">' + c.nome + '</span></td>' +
+                        '<td class="hide-mobile"><span class="contact-detail-cell">' + orgaos + '</span></td>' +
+                        '<td class="hide-mobile"><span class="contact-detail-cell">' + locais + '</span></td>' +
+                        '<td>' + telHtml + '</td>' +
+                        '<td class="hide-mobile">' + emailHtml + '</td>' +
+                        '<td><span class="contact-tickets-badge">' + c.count + '</span></td>' +
+                    '</tr>';
+                }).join('');
+            }
+            footer.textContent = list.length + ' de ' + buildContactMap().length + ' contactos';
+        }
+
+        function openContactTickets(idsStr) {
+            const ids = idsStr.split(',');
+            if (ids.length === 1) { openTicketDetail(ids[0]); }
+            else {
+                const firstContact = tickets.find(function(t) { return t.id === ids[0]; });
+                if (firstContact && firstContact.contacto) {
+                    document.getElementById('ticketSearch').value = firstContact.contacto;
+                    showPage('tickets', document.querySelectorAll('.tab')[0]);
+                    renderTicketsTable();
+                }
+            }
+        }
+
+        function exportCSV() {
+            if (!tickets.length) { alert('Sem tickets para exportar.'); return; }
+            const cols = ['id','data','tipo','marca','modelo','nSerie','orgao','local','contacto','telemovel','email','avaria','estado'];
+            const csv = [cols.join(','), ...tickets.map(function(t) { return cols.map(function(c) { return '"' + (t[c]||'').replace(/"/g,'""') + '"'; }).join(','); })].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'tickets-' + Date.now() + '.csv';
+            a.click();
+        }
+
+        function importCSV(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                const lines = ev.target.result.split(/\r?\n/).filter(function(l) { return l.trim(); });
+                const header = lines[0].split(',').map(function(h) { return h.trim().replace(/"/g,''); });
+                lines.slice(1).forEach(function(line) {
+                    const values = parseCSVLine(line);
+                    const obj = {};
+                    header.forEach(function(h, i) { obj[h] = values[i] || ''; });
+                    if (obj.id) tickets.push(Object.assign({}, obj, { estado: obj.estado || 'aberto' }));
+                });
+                saveToStorage(); renderAll(); e.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function parseCSVLine(line) {
+            const out = []; let cur = '', inQ = false;
+            for (let i = 0; i < line.length; i++) {
+                const c = line[i];
+                if (c === '"') { if (inQ && line[i+1] === '"') { cur += '"'; i++; } else inQ = !inQ; }
+                else if (c === ',' && !inQ) { out.push(cur); cur = ''; }
+                else cur += c;
+            }
+            out.push(cur); return out;
+        }
+
+        function saveToStorage() { localStorage.setItem('tickets_sd', JSON.stringify(tickets)); }
+        function loadFromStorage() { try { const d = localStorage.getItem('tickets_sd'); if (d) tickets = JSON.parse(d); } catch(e) {} }
+
+        function renderAll() { renderStats(); renderFilterDropdown(); renderTicketsTable(); renderContacts(); updateHeaderStats(); }
+
+        function updateHeaderStats() {
+            document.getElementById('headerTicketCount').textContent = tickets.length + ' ticket' + (tickets.length !== 1 ? 's' : '');
+            const uniq = new Set(tickets.map(function(t) { return t.contacto; }).filter(Boolean));
+            document.getElementById('headerContactCount').textContent = uniq.size + ' contacto' + (uniq.size !== 1 ? 's' : '');
+        }
+
+        // ===================== BOOT =====================
+        async function boot() {
+            loadFromStorage();
+            supabaseConnected = localStorage.getItem('supabaseConnected') === 'true';
+
+            if (supabaseConnected && isSupabaseConfigured()) {
+                setSyncing(true);
+                const ok = await pullFromSupabase();
+                if (!ok) {
+                    // Tabela pode não existir ainda
+                    setSyncing(false, false);
+                    if (!tickets.length) seedExampleTicket();
+                    renderAll();
+                } else {
+                    renderAll();
+                }
+            } else {
+                if (!tickets.length) seedExampleTicket();
+                renderAll();
+            }
+        }
+
+        function seedExampleTicket() {
+            if (tickets.length === 0) {
+                tickets.push({
+                    id: 'SD-2026224', tipo: 'MultiFunction Printer', marca: 'Canon', modelo: 'Canon IR-AD4',
+                    nSerie: '234DDDAS', orgao: '1124 - GUIMARAES', local: '01112 - R PAIO PIRES, 2 - GUIMARAES',
+                    contacto: 'AZAVEDO, PAULO MANUEL JORGE', telemovel: '', email: '',
+                    avaria: 'FOLHA ENCRAVA', estado: 'aberto', data: '2026-12-05'
+                });
+                saveToStorage();
+            }
+        }
+
+        boot();
+    </script>
+</body>
+</html>

@@ -139,8 +139,8 @@
             color: var(--text-muted); transition: all 0.15s;
         }
         .icon-btn:hover { background: var(--surface-2); color: var(--text); border-color: var(--border-hover); }
-        .icon-btn svg { width: 13px; height: 13px; }
         .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .icon-btn svg { width: 13px; height: 13px; }
         .btn-new {
             display: flex; align-items: center; gap: 5px;
             padding: 0 14px; height: 34px; border-radius: 8px;
@@ -393,6 +393,7 @@
             box-shadow: 0 10px 30px rgba(0,0,0,0.5);
             z-index: 200; transition: transform 0.3s ease;
             display: flex; align-items: center; gap: 8px;
+            max-width: 90%;
         }
         .toast.show { transform: translateX(-50%) translateY(0); }
         .toast.success { border-color: rgba(16,185,129,0.4); }
@@ -477,6 +478,9 @@
         .save-indicator { font-size: 11px; color: #10b981; opacity: 0; transition: opacity 0.3s; }
         .save-indicator.show { opacity: 1; }
 
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
         @media (max-width: 900px) {
             .stats-grid { grid-template-columns: repeat(3, 1fr); }
             .import-grid { grid-template-columns: 1fr; }
@@ -497,10 +501,71 @@
             .ticket-info-grid { grid-template-columns: 1fr; }
             .ticket-modal { max-width: 100%; border-radius: 14px 14px 0 0; }
             .modal-overlay { align-items: flex-end; padding: 0; }
-        }
 
-        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+            /* Tabela de contactos → cards no mobile */
+            #page-contactos .table-wrap {
+                background: transparent;
+                border: none;
+                border-radius: 0;
+            }
+            #page-contactos table,
+            #page-contactos thead,
+            #page-contactos tbody,
+            #page-contactos tr,
+            #page-contactos td {
+                display: block;
+                width: 100%;
+            }
+            #page-contactos thead {
+                display: none;
+            }
+            #page-contactos tbody tr {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                padding: 14px;
+                margin-bottom: 10px;
+                cursor: pointer;
+            }
+            #page-contactos tbody tr:hover {
+                background: var(--surface-2);
+            }
+            #page-contactos tbody td {
+                border-bottom: none;
+                padding: 4px 0;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }
+            #page-contactos tbody td::before {
+                content: attr(data-label);
+                font-size: 10px;
+                font-weight: 600;
+                color: var(--text-dim);
+                text-transform: uppercase;
+                letter-spacing: 0.5px;
+                flex-shrink: 0;
+                margin-right: 12px;
+            }
+            #page-contactos tbody td:first-child {
+                padding-bottom: 8px;
+                border-bottom: 1px solid var(--border);
+                margin-bottom: 8px;
+                justify-content: flex-start;
+            }
+            #page-contactos tbody td:first-child::before {
+                display: none;
+            }
+            #page-contactos .contact-name-cell {
+                font-size: 14px;
+                font-weight: 600;
+                color: var(--text);
+            }
+            #page-contactos .contact-tickets-badge {
+                background: var(--surface-2);
+                border: 1px solid var(--border);
+            }
+        }
     </style>
 </head>
 <body>
@@ -702,7 +767,6 @@
     </div>
 
     <script>
-        // ===================== STATE =====================
         let tickets = [];
         let parsedTickets = [];
         let currentFilter = 'all';
@@ -711,11 +775,9 @@
         let supabaseConnected = false;
         let toastTimeout = null;
 
-        // ===================== SUPABASE CONFIG =====================
         const DEFAULT_SUPABASE_URL = 'https://xsfacuqfesmadmvjsfaj.supabase.co';
         const DEFAULT_SUPABASE_KEY = 'sb_publishable_riF4QxIqIaoMe0u6QP9hsw_JavsTvgR';
 
-        // Pré-preencher no primeiro uso
         if (!localStorage.getItem('supabaseUrl')) localStorage.setItem('supabaseUrl', DEFAULT_SUPABASE_URL);
         if (!localStorage.getItem('supabaseKey')) localStorage.setItem('supabaseKey', DEFAULT_SUPABASE_KEY);
 
@@ -723,7 +785,6 @@
         function getSbKey() { return localStorage.getItem('supabaseKey') || ''; }
         function isSupabaseConfigured() { return getSbUrl() && getSbKey(); }
 
-        // Wrapper para pedidos ao Supabase
         async function sb(endpoint, options = {}) {
             const url = getSbUrl().replace(/\/$/, '') + '/rest/v1/' + endpoint;
             const res = await fetch(url, {
@@ -737,20 +798,17 @@
             });
             if (!res.ok) {
                 const text = await res.text();
-                throw new Error(`HTTP ${res.status}: ${text}`);
+                throw new Error('HTTP ' + res.status + ': ' + text);
             }
             if (res.status === 204) return null;
             return await res.json();
         }
 
-        // ===================== SUPABASE OPERATIONS =====================
         async function supabaseFetchAll() {
-            // select=* order=data desc
             return await sb('tickets?select=*&order=data.desc');
         }
 
         async function supabaseUpsert(ticket) {
-            // upsert com on_conflict=id
             const payload = {
                 id: ticket.id,
                 data: ticket.data,
@@ -773,37 +831,21 @@
             });
         }
 
-        async function supabaseDelete(id) {
-            return await sb('tickets?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
-        }
-
-        async function supabaseUpdate(id, fields) {
-            const payload = {};
-            for (const k in fields) {
-                if (k === 'nSerie') payload.n_serie = fields[k];
-                else payload[k] = fields[k];
-            }
-            return await sb('tickets?id=eq.' + encodeURIComponent(id), {
-                method: 'PATCH',
-                headers: { 'Prefer': 'return=representation' },
-                body: JSON.stringify(payload)
-            });
-        }
-
-        // ===================== SYNC =====================
         async function pullFromSupabase() {
             if (!isSupabaseConfigured()) return false;
             try {
                 setSyncing(true);
                 const rows = await supabaseFetchAll();
                 if (Array.isArray(rows)) {
-                    tickets = rows.map(r => ({
-                        id: r.id, data: r.data, tipo: r.tipo, marca: r.marca,
-                        modelo: r.modelo, nSerie: r.n_serie || r.nSerie || '',
-                        orgao: r.orgao, local: r.local, contacto: r.contacto,
-                        telemovel: r.telemovel, email: r.email, avaria: r.avaria,
-                        estado: r.estado || 'aberto'
-                    }));
+                    tickets = rows.map(function(r) {
+                        return {
+                            id: r.id, data: r.data, tipo: r.tipo, marca: r.marca,
+                            modelo: r.modelo, nSerie: r.n_serie || r.nSerie || '',
+                            orgao: r.orgao, local: r.local, contacto: r.contacto,
+                            telemovel: r.telemovel, email: r.email, avaria: r.avaria,
+                            estado: r.estado || 'aberto'
+                        };
+                    });
                     saveToStorage();
                     supabaseConnected = true;
                     localStorage.setItem('supabaseConnected', 'true');
@@ -826,12 +868,12 @@
             try {
                 setSyncing(true);
                 let ok = 0, fail = 0;
-                for (const t of tickets) {
-                    try { await supabaseUpsert(t); ok++; }
-                    catch (e) { fail++; console.warn('Push falhou para', t.id, e.message); }
+                for (let i = 0; i < tickets.length; i++) {
+                    try { await supabaseUpsert(tickets[i]); ok++; }
+                    catch (e) { fail++; console.warn('Push falhou para', tickets[i].id, e.message); }
                 }
                 setSyncing(false, fail === 0);
-                toast(`${ok} enviado${ok>1?'s':''} para Supabase${fail?`, ${fail} falhou${fail>1?'aram':''}`:''}`, fail ? 'error' : 'success');
+                toast(ok + ' enviado' + (ok>1?'s':'') + ' para Supabase' + (fail ? ', ' + fail + ' falhou' : ''), fail ? 'error' : 'success');
             } catch (e) {
                 setSyncing(false, false);
                 toast('Erro na sincronização: ' + e.message, 'error');
@@ -842,22 +884,23 @@
             if (!isSupabaseConfigured()) { toast('Configura o Supabase em Configuração', 'error'); return; }
             try {
                 setSyncing(true);
-                // 1) pull
                 const rows = await supabaseFetchAll();
-                // 2) push locais que não existem no cloud
-                const cloudIds = new Set((rows || []).map(r => r.id));
-                const toPush = tickets.filter(t => !cloudIds.has(t.id));
-                for (const t of toPush) { try { await supabaseUpsert(t); } catch(e){} }
-                // 3) re-pull
+                const cloudIds = new Set((rows || []).map(function(r) { return r.id; }));
+                const toPush = tickets.filter(function(t) { return !cloudIds.has(t.id); });
+                for (let i = 0; i < toPush.length; i++) {
+                    try { await supabaseUpsert(toPush[i]); } catch(e){}
+                }
                 const rows2 = await supabaseFetchAll();
                 if (Array.isArray(rows2)) {
-                    tickets = rows2.map(r => ({
-                        id: r.id, data: r.data, tipo: r.tipo, marca: r.marca,
-                        modelo: r.modelo, nSerie: r.n_serie || r.nSerie || '',
-                        orgao: r.orgao, local: r.local, contacto: r.contacto,
-                        telemovel: r.telemovel, email: r.email, avaria: r.avaria,
-                        estado: r.estado || 'aberto'
-                    }));
+                    tickets = rows2.map(function(r) {
+                        return {
+                            id: r.id, data: r.data, tipo: r.tipo, marca: r.marca,
+                            modelo: r.modelo, nSerie: r.n_serie || r.nSerie || '',
+                            orgao: r.orgao, local: r.local, contacto: r.contacto,
+                            telemovel: r.telemovel, email: r.email, avaria: r.avaria,
+                            estado: r.estado || 'aberto'
+                        };
+                    });
                     saveToStorage();
                     supabaseConnected = true;
                     localStorage.setItem('supabaseConnected', 'true');
@@ -886,18 +929,16 @@
             }
         }
 
-        // ===================== TOAST =====================
-        function toast(msg, type = 'info') {
+        function toast(msg, type) {
+            type = type || 'info';
             const t = document.getElementById('toast');
             const txt = document.getElementById('toastText');
-            const icon = document.getElementById('toastIcon');
             t.className = 'toast show ' + type;
             txt.textContent = msg;
             clearTimeout(toastTimeout);
-            toastTimeout = setTimeout(() => { t.classList.remove('show'); }, 2500);
+            toastTimeout = setTimeout(function() { t.classList.remove('show'); }, 2500);
         }
 
-        // ===================== STATUS =====================
         const DEFAULT_STATUSES = [
             { id: 'aberto', name: 'Aberto', color: '#f59e0b', locked: true },
             { id: 'em-curso', name: 'Em Curso', color: '#3b82f6', locked: true },
@@ -924,7 +965,6 @@
             return name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         }
 
-        // ===================== NAV =====================
         function showPage(page, tabEl) {
             document.querySelectorAll('.page').forEach(function(p) { p.classList.remove('active'); });
             document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
@@ -943,28 +983,7 @@
             renderTicketsTable();
         }
 
-        // ===================== SETTINGS =====================
-        const CREATE_TABLE_SQL = `-- Copia isto e cola no SQL Editor do Supabase
-create table if not exists public.tickets (
-  id text primary key,
-  data text,
-  tipo text,
-  marca text,
-  modelo text,
-  n_serie text,
-  orgao text,
-  local text,
-  contacto text,
-  telemovel text,
-  email text,
-  avaria text,
-  estado text default 'aberto'
-);
-
-alter table public.tickets enable row level security;
-
-create policy "anon_all" on public.tickets
-  for all using (true) with check (true);`;
+        const CREATE_TABLE_SQL = '-- Copia isto e cola no SQL Editor do Supabase\ncreate table if not exists public.tickets (\n  id text primary key,\n  data text,\n  tipo text,\n  marca text,\n  modelo text,\n  n_serie text,\n  orgao text,\n  local text,\n  contacto text,\n  telemovel text,\n  email text,\n  avaria text,\n  estado text default \'aberto\'\n);\n\nalter table public.tickets enable row level security;\n\ncreate policy "anon_all" on public.tickets\n  for all using (true) with check (true);';
 
         function openSettings() {
             const statuses = getStatuses();
@@ -1030,7 +1049,7 @@ create policy "anon_all" on public.tickets
             if (box.style.display === 'block') { box.style.display = 'none'; return; }
             box.textContent = CREATE_TABLE_SQL;
             box.style.display = 'block';
-            navigator.clipboard.writeText(CREATE_TABLE_SQL).then(() => toast('SQL copiado! Cola no SQL Editor do Supabase', 'success'));
+            navigator.clipboard.writeText(CREATE_TABLE_SQL).then(function() { toast('SQL copiado! Cola no SQL Editor do Supabase', 'success'); });
         }
 
         async function testSupabaseConnection() {
@@ -1135,7 +1154,6 @@ create policy "anon_all" on public.tickets
 
         document.getElementById('settingsModal').addEventListener('click', function(e) { if (e.target === this) closeSettings(); });
 
-        // ===================== RENDER =====================
         function renderStats() {
             const statuses = getStatuses();
             const grid = document.getElementById('statsGrid');
@@ -1232,9 +1250,8 @@ create policy "anon_all" on public.tickets
                 showSaveIndicator();
                 renderTicketsTable();
                 renderContacts();
-                // Sync silencioso
                 if (supabaseConnected) {
-                    supabaseUpsert(t).catch(e => console.warn('Sync falhou:', e.message));
+                    supabaseUpsert(t).catch(function(e) { console.warn('Sync falhou:', e.message); });
                 }
             }
         }
@@ -1257,13 +1274,12 @@ create policy "anon_all" on public.tickets
             renderAll();
             openTicketDetail(id);
             if (supabaseConnected) {
-                supabaseUpsert(t).catch(e => console.warn('Sync falhou:', e.message));
+                supabaseUpsert(t).catch(function(e) { console.warn('Sync falhou:', e.message); });
             }
         }
 
         document.getElementById('ticketModal').addEventListener('click', function(e) { if (e.target === this) closeTicketDetail(); });
 
-        // ===================== IMPORT =====================
         async function pasteFromClipboard() {
             try {
                 const text = await navigator.clipboard.readText();
@@ -1362,15 +1378,14 @@ create policy "anon_all" on public.tickets
             renderAll();
             showPage('tickets', document.querySelectorAll('.tab')[0]);
 
-            // Sync ao Supabase
             if (supabaseConnected) {
                 let ok = 0, fail = 0;
-                for (const t of toImport) {
-                    try { await supabaseUpsert(t); ok++; } catch(e) { fail++; }
+                for (let i = 0; i < toImport.length; i++) {
+                    try { await supabaseUpsert(toImport[i]); ok++; } catch(e) { fail++; }
                 }
-                toast(fail ? `${ok} importado(s), ${fail} falhou no Supabase` : `${ok} importado(s) e sincronizado(s) ✓`, fail ? 'error' : 'success');
+                toast(fail ? (ok + ' importado(s), ' + fail + ' falhou no Supabase') : (ok + ' importado(s) e sincronizado(s) ✓'), fail ? 'error' : 'success');
             } else {
-                toast(`${toImport.length} ticket(s) importado(s)`, 'success');
+                toast(toImport.length + ' ticket(s) importado(s)', 'success');
             }
         }
 
@@ -1475,13 +1490,13 @@ create policy "anon_all" on public.tickets
                         ? '<a class="sd-link" onclick="event.stopPropagation(); openTicketDetail(\'' + c.ticketIds[0] + '\')">' + c.ticketIds[0] + '</a>'
                         : '<div class="sd-list">' + c.ticketIds.map(function(id) { return '<a class="sd-link" onclick="event.stopPropagation(); openTicketDetail(\'' + id + '\')">' + id + '</a>'; }).join('') + '</div>';
                     return '<tr onclick="openContactTickets(\'' + c.ticketIds.join(',') + '\')">' +
-                        '<td>' + sdHtml + '</td>' +
-                        '<td><span class="contact-name-cell">' + c.nome + '</span></td>' +
-                        '<td class="hide-mobile"><span class="contact-detail-cell">' + orgaos + '</span></td>' +
-                        '<td class="hide-mobile"><span class="contact-detail-cell">' + locais + '</span></td>' +
-                        '<td>' + telHtml + '</td>' +
-                        '<td class="hide-mobile">' + emailHtml + '</td>' +
-                        '<td><span class="contact-tickets-badge">' + c.count + '</span></td>' +
+                        '<td data-label="SD">' + sdHtml + '</td>' +
+                        '<td data-label="Nome"><span class="contact-name-cell">' + c.nome + '</span></td>' +
+                        '<td class="hide-mobile" data-label="Instituição"><span class="contact-detail-cell">' + orgaos + '</span></td>' +
+                        '<td class="hide-mobile" data-label="Local"><span class="contact-detail-cell">' + locais + '</span></td>' +
+                        '<td data-label="Telemóvel">' + telHtml + '</td>' +
+                        '<td class="hide-mobile" data-label="Email">' + emailHtml + '</td>' +
+                        '<td data-label="Tickets"><span class="contact-tickets-badge">' + c.count + '</span></td>' +
                     '</tr>';
                 }).join('');
             }
@@ -1544,36 +1559,6 @@ create policy "anon_all" on public.tickets
         function saveToStorage() { localStorage.setItem('tickets_sd', JSON.stringify(tickets)); }
         function loadFromStorage() { try { const d = localStorage.getItem('tickets_sd'); if (d) tickets = JSON.parse(d); } catch(e) {} }
 
-        function renderAll() { renderStats(); renderFilterDropdown(); renderTicketsTable(); renderContacts(); updateHeaderStats(); }
-
-        function updateHeaderStats() {
-            document.getElementById('headerTicketCount').textContent = tickets.length + ' ticket' + (tickets.length !== 1 ? 's' : '');
-            const uniq = new Set(tickets.map(function(t) { return t.contacto; }).filter(Boolean));
-            document.getElementById('headerContactCount').textContent = uniq.size + ' contacto' + (uniq.size !== 1 ? 's' : '');
-        }
-
-        // ===================== BOOT =====================
-        async function boot() {
-            loadFromStorage();
-            supabaseConnected = localStorage.getItem('supabaseConnected') === 'true';
-
-            if (supabaseConnected && isSupabaseConfigured()) {
-                setSyncing(true);
-                const ok = await pullFromSupabase();
-                if (!ok) {
-                    // Tabela pode não existir ainda
-                    setSyncing(false, false);
-                    if (!tickets.length) seedExampleTicket();
-                    renderAll();
-                } else {
-                    renderAll();
-                }
-            } else {
-                if (!tickets.length) seedExampleTicket();
-                renderAll();
-            }
-        }
-
         function seedExampleTicket() {
             if (tickets.length === 0) {
                 tickets.push({
@@ -1583,6 +1568,36 @@ create policy "anon_all" on public.tickets
                     avaria: 'FOLHA ENCRAVA', estado: 'aberto', data: '2026-12-05'
                 });
                 saveToStorage();
+            }
+        }
+
+        function renderAll() { renderStats(); renderFilterDropdown(); renderTicketsTable(); renderContacts(); updateHeaderStats(); }
+
+        function updateHeaderStats() {
+            document.getElementById('headerTicketCount').textContent = tickets.length + ' ticket' + (tickets.length !== 1 ? 's' : '');
+            const uniq = new Set(tickets.map(function(t) { return t.contacto; }).filter(Boolean));
+            document.getElementById('headerContactCount').textContent = uniq.size + ' contacto' + (uniq.size !== 1 ? 's' : '');
+        }
+
+        async function boot() {
+            loadFromStorage();
+
+            // SEMPRE tentar pull do Supabase se tiver URL+Key configurados
+            // independentemente do valor de supabaseConnected no localStorage
+            if (isSupabaseConfigured()) {
+                setSyncing(true);
+                const ok = await pullFromSupabase();
+                if (ok) {
+                    toast('Sincronizado com Supabase ✓', 'success');
+                } else {
+                    // Falhou o pull — usar localStorage local
+                    if (!tickets.length) seedExampleTicket();
+                    setSyncing(false, false);
+                    toast('A usar dados locais (Supabase indisponível)', 'info');
+                }
+            } else {
+                if (!tickets.length) seedExampleTicket();
+                renderAll();
             }
         }
 

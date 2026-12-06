@@ -377,14 +377,6 @@
 
         .sync-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 
-        .sql-box {
-            background: var(--bg); border: 1px solid var(--border);
-            border-radius: 8px; padding: 10px; margin-top: 10px;
-            font-family: 'SF Mono', monospace; font-size: 10px;
-            color: #10b981; line-height: 1.5; max-height: 180px;
-            overflow-y: auto; white-space: pre;
-        }
-
         .toast {
             position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(100px);
             background: var(--surface-2); border: 1px solid var(--border);
@@ -502,23 +494,17 @@
             .ticket-modal { max-width: 100%; border-radius: 14px 14px 0 0; }
             .modal-overlay { align-items: flex-end; padding: 0; }
 
-            /* Tabela de contactos → cards no mobile */
             #page-contactos .table-wrap {
-                background: transparent;
-                border: none;
-                border-radius: 0;
+                background: transparent; border: none; border-radius: 0;
             }
             #page-contactos table,
             #page-contactos thead,
             #page-contactos tbody,
             #page-contactos tr,
             #page-contactos td {
-                display: block;
-                width: 100%;
+                display: block; width: 100%;
             }
-            #page-contactos thead {
-                display: none;
-            }
+            #page-contactos thead { display: none; }
             #page-contactos tbody tr {
                 background: var(--surface);
                 border: 1px solid var(--border);
@@ -527,9 +513,7 @@
                 margin-bottom: 10px;
                 cursor: pointer;
             }
-            #page-contactos tbody tr:hover {
-                background: var(--surface-2);
-            }
+            #page-contactos tbody tr:hover { background: var(--surface-2); }
             #page-contactos tbody td {
                 border-bottom: none;
                 padding: 4px 0;
@@ -553,17 +537,12 @@
                 margin-bottom: 8px;
                 justify-content: flex-start;
             }
-            #page-contactos tbody td:first-child::before {
-                display: none;
-            }
+            #page-contactos tbody td:first-child::before { display: none; }
             #page-contactos .contact-name-cell {
-                font-size: 14px;
-                font-weight: 600;
-                color: var(--text);
+                font-size: 14px; font-weight: 600; color: var(--text);
             }
             #page-contactos .contact-tickets-badge {
-                background: var(--surface-2);
-                border: 1px solid var(--border);
+                background: var(--surface-2); border: 1px solid var(--border);
             }
         }
     </style>
@@ -622,7 +601,6 @@
             </button>
         </div>
 
-        <!-- PAGE: TICKETS -->
         <div class="page active" id="page-tickets">
             <div class="toolbar">
                 <div class="search">
@@ -669,7 +647,6 @@
             </div>
         </div>
 
-        <!-- PAGE: IMPORTAR -->
         <div class="page" id="page-importar">
             <div class="import-grid">
                 <div class="card">
@@ -716,7 +693,6 @@
             </div>
         </div>
 
-        <!-- PAGE: CONTACTOS -->
         <div class="page" id="page-contactos">
             <div class="toolbar">
                 <div class="search">
@@ -750,17 +726,14 @@
         </div>
     </main>
 
-    <!-- SETTINGS MODAL -->
     <div class="modal-overlay" id="settingsModal">
         <div class="modal settings-modal" id="settingsModalContent"></div>
     </div>
 
-    <!-- TICKET DETAIL MODAL -->
     <div class="modal-overlay" id="ticketModal">
         <div class="modal ticket-modal" id="ticketModalContent"></div>
     </div>
 
-    <!-- TOAST -->
     <div class="toast" id="toast">
         <svg id="toastIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         <span id="toastText"></span>
@@ -774,9 +747,11 @@
         let saveTimeout = null;
         let supabaseConnected = false;
         let toastTimeout = null;
+        let lastSyncError = '';
 
         const DEFAULT_SUPABASE_URL = 'https://xsfacuqfesmadmvjsfaj.supabase.co';
         const DEFAULT_SUPABASE_KEY = 'sb_publishable_riF4QxIqIaoMe0u6QP9hsw_JavsTvgR';
+        const TABLE_NAME = 'tickets_sd';
 
         if (!localStorage.getItem('supabaseUrl')) localStorage.setItem('supabaseUrl', DEFAULT_SUPABASE_URL);
         if (!localStorage.getItem('supabaseKey')) localStorage.setItem('supabaseKey', DEFAULT_SUPABASE_KEY);
@@ -785,16 +760,17 @@
         function getSbKey() { return localStorage.getItem('supabaseKey') || ''; }
         function isSupabaseConfigured() { return getSbUrl() && getSbKey(); }
 
-        async function sb(endpoint, options = {}) {
+        async function sb(endpoint, options) {
+            options = options || {};
             const url = getSbUrl().replace(/\/$/, '') + '/rest/v1/' + endpoint;
             const res = await fetch(url, {
-                ...options,
-                headers: {
+                method: options.method || 'GET',
+                headers: Object.assign({
                     'apikey': getSbKey(),
                     'Authorization': 'Bearer ' + getSbKey(),
-                    'Content-Type': 'application/json',
-                    ...(options.headers || {})
-                }
+                    'Content-Type': 'application/json'
+                }, options.headers || {}),
+                body: options.body || undefined
             });
             if (!res.ok) {
                 const text = await res.text();
@@ -805,7 +781,7 @@
         }
 
         async function supabaseFetchAll() {
-            return await sb('tickets?select=*&order=data.desc');
+            return await sb(TABLE_NAME + '?select=*&order=data.desc');
         }
 
         async function supabaseUpsert(ticket) {
@@ -824,9 +800,9 @@
                 avaria: ticket.avaria || '',
                 estado: ticket.estado || 'aberto'
             };
-            return await sb('tickets?on_conflict=id', {
+            return await sb(TABLE_NAME, {
                 method: 'POST',
-                headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+                headers: { 'Prefer': 'resolution=merge-duplicates' },
                 body: JSON.stringify(payload)
             });
         }
@@ -856,7 +832,8 @@
                 setSyncing(false, false);
                 return false;
             } catch (e) {
-                console.warn('Pull falhou:', e.message);
+                lastSyncError = e.message;
+                console.error('Pull falhou:', e.message);
                 setSyncing(false, false);
                 return false;
             }
@@ -936,7 +913,7 @@
             t.className = 'toast show ' + type;
             txt.textContent = msg;
             clearTimeout(toastTimeout);
-            toastTimeout = setTimeout(function() { t.classList.remove('show'); }, 2500);
+            toastTimeout = setTimeout(function() { t.classList.remove('show'); }, 3500);
         }
 
         const DEFAULT_STATUSES = [
@@ -982,8 +959,6 @@
             showPage('tickets', document.querySelectorAll('.tab')[0]);
             renderTicketsTable();
         }
-
-        const CREATE_TABLE_SQL = '-- Copia isto e cola no SQL Editor do Supabase\ncreate table if not exists public.tickets (\n  id text primary key,\n  data text,\n  tipo text,\n  marca text,\n  modelo text,\n  n_serie text,\n  orgao text,\n  local text,\n  contacto text,\n  telemovel text,\n  email text,\n  avaria text,\n  estado text default \'aberto\'\n);\n\nalter table public.tickets enable row level security;\n\ncreate policy "anon_all" on public.tickets\n  for all using (true) with check (true);';
 
         function openSettings() {
             const statuses = getStatuses();
@@ -1033,9 +1008,7 @@
                     '<div class="sync-actions">' +
                         '<button class="btn-sm" onclick="pullFromSupabase(); closeSettings();">↓ Carregar do Supabase</button>' +
                         '<button class="btn-sm" onclick="pushAllToSupabase(); closeSettings();">↑ Enviar para Supabase</button>' +
-                        '<button class="btn-sm" onclick="copyCreateSql()">📋 Copiar SQL (criar tabela)</button>' +
                     '</div>' +
-                    '<div class="sql-box" id="sqlBox" style="display:none;"></div>' +
                 '</div>' +
                 '<div class="modal-actions"><button class="btn-sm" onclick="closeSettings()">Fechar</button></div>';
 
@@ -1043,14 +1016,6 @@
         }
 
         function closeSettings() { document.getElementById('settingsModal').classList.remove('active'); }
-
-        function copyCreateSql() {
-            const box = document.getElementById('sqlBox');
-            if (box.style.display === 'block') { box.style.display = 'none'; return; }
-            box.textContent = CREATE_TABLE_SQL;
-            box.style.display = 'block';
-            navigator.clipboard.writeText(CREATE_TABLE_SQL).then(function() { toast('SQL copiado! Cola no SQL Editor do Supabase', 'success'); });
-        }
 
         async function testSupabaseConnection() {
             const url = document.getElementById('supabaseUrl').value.trim();
@@ -1070,14 +1035,14 @@
             btnEl.disabled = true;
 
             try {
-                const response = await fetch(cleanUrl + '/rest/v1/tickets?select=id&limit=1', {
+                const response = await fetch(cleanUrl + '/rest/v1/' + TABLE_NAME + '?select=id&limit=1', {
                     method: 'GET',
                     headers: { 'apikey': key, 'Authorization': 'Bearer ' + key }
                 });
 
                 if (response.ok) {
                     statusEl.className = 'supabase-status show success';
-                    statusEl.innerHTML = '<div class="status-header"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Ligação OK!</div><div class="status-body">Tabela <code>tickets</code> acessível. Tudo pronto para sincronizar.</div>';
+                    statusEl.innerHTML = '<div class="status-header"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Ligação OK!</div><div class="status-body">Tabela <code>' + TABLE_NAME + '</code> acessível.</div>';
                     localStorage.setItem('supabaseConnected', 'true');
                     localStorage.setItem('supabaseUrl', cleanUrl);
                     localStorage.setItem('supabaseKey', key);
@@ -1088,17 +1053,14 @@
                 } else if (response.status === 404) {
                     statusEl.className = 'supabase-status show error';
                     statusEl.innerHTML = '<div class="status-header"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg> Tabela não existe</div>' +
-                        '<div class="status-body"><strong>Conexão OK mas falta a tabela <code>tickets</code>.</strong><br><br>Clica no botão <strong>"Copiar SQL"</strong> abaixo e cola no SQL Editor do Supabase:<br><ul><li>Dashboard → SQL Editor</li><li>Colar SQL</li><li>Run</li></ul></div>';
-                    localStorage.setItem('supabaseConnected', 'true');
-                    localStorage.setItem('supabaseUrl', cleanUrl);
-                    localStorage.setItem('supabaseKey', key);
-                    supabaseConnected = true;
-                    btnEl.className = 'btn-connect connected';
-                    btnEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Conectado (falta tabela)';
+                        '<div class="status-body">A tabela <code>' + TABLE_NAME + '</code> não foi encontrada.</div>';
+                    supabaseConnected = false;
+                    btnEl.className = 'btn-connect';
+                    btnEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg> Testar ligação';
                 } else if (response.status === 401) {
                     statusEl.className = 'supabase-status show error';
                     statusEl.innerHTML = '<div class="status-header"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg> Erro 401 — Key inválida</div>' +
-                        '<div class="status-body">A key não foi aceite. Verifica se copiaste a <strong>publishable key</strong> completa (começa por <code>sb_publishable_</code>).</div>';
+                        '<div class="status-body">A key não foi aceite. Verifica se copiaste a <strong>publishable key</strong> completa.</div>';
                     supabaseConnected = false;
                     btnEl.className = 'btn-connect';
                     btnEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg> Testar ligação';
@@ -1385,7 +1347,7 @@
                 }
                 toast(fail ? (ok + ' importado(s), ' + fail + ' falhou no Supabase') : (ok + ' importado(s) e sincronizado(s) ✓'), fail ? 'error' : 'success');
             } else {
-                toast(toImport.length + ' ticket(s) importado(s)', 'success');
+                toast(toImport.length + ' ticket(s) importado(s) (local)', 'success');
             }
         }
 
@@ -1408,14 +1370,18 @@
             const status = document.getElementById('filterStatus').value;
             const sort = document.getElementById('sortBy').value;
             let filtered = tickets.filter(function(t) {
-                const matchSearch = !search || t.id.toLowerCase().includes(search) || (t.marca||'').toLowerCase().includes(search) || (t.modelo||'').toLowerCase().includes(search) || (t.contacto||'').toLowerCase().includes(search) || (t.nSerie||'').toLowerCase().includes(search);
+                const matchSearch = !search || String(t.id).toLowerCase().includes(search) || (t.marca||'').toLowerCase().includes(search) || (t.modelo||'').toLowerCase().includes(search) || (t.contacto||'').toLowerCase().includes(search) || (t.nSerie||'').toLowerCase().includes(search);
                 const matchStatus = status === 'all' || t.estado === status;
                 return matchSearch && matchStatus;
             });
             filtered.sort(function(a, b) {
-                if (sort === 'date-desc') return b.data.localeCompare(a.data);
-                if (sort === 'date-asc') return a.data.localeCompare(b.data);
-                return a.id.localeCompare(b.id);
+                const aData = String(a.data || '');
+                const bData = String(b.data || '');
+                const aId = String(a.id || '');
+                const bId = String(b.id || '');
+                if (sort === 'date-desc') return bData.localeCompare(aData);
+                if (sort === 'date-asc') return aData.localeCompare(bData);
+                return aId.localeCompare(bId);
             });
             if (!filtered.length) {
                 tbody.innerHTML = '<tr><td colspan="7"><div class="empty">' +
@@ -1425,9 +1391,9 @@
                 tbody.innerHTML = filtered.map(function(t) {
                     const s = getStatusById(t.estado);
                     const equipName = formatEquipName(t.marca, t.modelo, t.tipo);
-                    return '<tr onclick="openTicketDetail(\'' + t.id + '\')">' +
+                    return '<tr onclick="openTicketDetail(\'' + String(t.id).replace(/'/g,"\\'") + '\')">' +
                         '<td><span class="ticket-id">' + t.id + '</span></td>' +
-                        '<td class="hide-mobile"><span class="ticket-date">' + t.data + '</span></td>' +
+                        '<td class="hide-mobile"><span class="ticket-date">' + (t.data || '—') + '</span></td>' +
                         '<td><span class="ticket-equip">' + equipName + '</span></td>' +
                         '<td class="hide-mobile col-center"><span class="ticket-ns">' + (t.nSerie || '—') + '</span></td>' +
                         '<td class="hide-mobile"><span class="ticket-balcao">' + (t.orgao || '—') + '</span></td>' +
@@ -1468,7 +1434,7 @@
                         Array.from(c.locais).some(function(l) { return l.toLowerCase().includes(search); }) ||
                         (c.telemovel && c.telemovel.toLowerCase().includes(search)) ||
                         (c.email && c.email.toLowerCase().includes(search)) ||
-                        c.ticketIds.some(function(id) { return id.toLowerCase().includes(search); });
+                        c.ticketIds.some(function(id) { return String(id).toLowerCase().includes(search); });
                 });
             }
             list.sort(function(a, b) {
@@ -1582,18 +1548,25 @@
         async function boot() {
             loadFromStorage();
 
-            // SEMPRE tentar pull do Supabase se tiver URL+Key configurados
-            // independentemente do valor de supabaseConnected no localStorage
             if (isSupabaseConfigured()) {
                 setSyncing(true);
                 const ok = await pullFromSupabase();
                 if (ok) {
                     toast('Sincronizado com Supabase ✓', 'success');
                 } else {
-                    // Falhou o pull — usar localStorage local
                     if (!tickets.length) seedExampleTicket();
                     setSyncing(false, false);
-                    toast('A usar dados locais (Supabase indisponível)', 'info');
+                    var errorMsg = lastSyncError || 'Desconhecido';
+                    if (errorMsg.indexOf('404') !== -1) {
+                        toast('Tabela "' + TABLE_NAME + '" não existe no Supabase', 'error');
+                    } else if (errorMsg.indexOf('401') !== -1) {
+                        toast('Key inválida. Verifica a API Key em Configuração', 'error');
+                    } else if (errorMsg.indexOf('fetch') !== -1 || errorMsg.indexOf('Network') !== -1) {
+                        toast('Sem ligação ao Supabase', 'error');
+                    } else {
+                        toast('Supabase indisponível: ' + errorMsg.substring(0, 80), 'error');
+                    }
+                    renderAll();
                 }
             } else {
                 if (!tickets.length) seedExampleTicket();

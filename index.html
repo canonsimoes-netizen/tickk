@@ -227,6 +227,11 @@
         .btn-sm svg { width: 11px; height: 11px; }
         .btn-primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
         .btn-primary:hover { opacity: 0.88; }
+        .btn-danger {
+            background: rgba(239,68,68,0.1); color: #ef4444;
+            border-color: rgba(239,68,68,0.3);
+        }
+        .btn-danger:hover { background: rgba(239,68,68,0.2); }
         textarea {
             width: 100%; min-height: 300px;
             background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
@@ -466,6 +471,9 @@
             padding: 12px 20px; border-top: 1px solid var(--border);
             display: flex; justify-content: space-between; align-items: center; gap: 8px;
             background: var(--surface); position: sticky; bottom: 0;
+        }
+        .ticket-modal-footer-left {
+            display: flex; gap: 6px;
         }
         .save-indicator { font-size: 11px; color: #10b981; opacity: 0; transition: opacity 0.3s; }
         .save-indicator.show { opacity: 1; }
@@ -805,6 +813,10 @@
                 headers: { 'Prefer': 'resolution=merge-duplicates' },
                 body: JSON.stringify(payload)
             });
+        }
+
+        async function supabaseDelete(id) {
+            return await sb(TABLE_NAME + '?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
         }
 
         async function pullFromSupabase() {
@@ -1197,9 +1209,40 @@
                             '<div class="ticket-avaria-text" style="color: ' + currentStatus.color + ';" contenteditable="true" data-field="avaria" onblur="onFieldEdit(\'' + t.id + '\', \'avaria\', this)">' + (t.avaria || '') + '</div></div>' +
                     '</div>' +
                 '</div>' +
-                '<div class="ticket-modal-footer"><span class="save-indicator" id="saveIndicator">✓ Guardado</span><button class="btn-sm" onclick="closeTicketDetail()">Fechar</button></div>';
+                '<div class="ticket-modal-footer">' +
+                    '<div class="ticket-modal-footer-left">' +
+                        '<span class="save-indicator" id="saveIndicator">✓ Guardado</span>' +
+                        '<button class="btn-sm btn-danger" onclick="deleteTicket(\'' + t.id + '\')">' +
+                            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>' +
+                            'Apagar' +
+                        '</button>' +
+                    '</div>' +
+                    '<button class="btn-sm" onclick="closeTicketDetail()">Fechar</button>' +
+                '</div>';
 
             document.getElementById('ticketModal').classList.add('active');
+        }
+
+        async function deleteTicket(id) {
+            if (!confirm('Tens a certeza que queres apagar o ticket ' + id + '?\n\nEsta ação não pode ser desfeita.')) return;
+
+            // Remove do array local
+            tickets = tickets.filter(function(t) { return t.id !== id; });
+            saveToStorage();
+            closeTicketDetail();
+            renderAll();
+
+            // Apaga do Supabase se estiver conectado
+            if (supabaseConnected) {
+                try {
+                    await supabaseDelete(id);
+                    toast('Ticket ' + id + ' apagado ✓', 'success');
+                } catch (e) {
+                    toast('Apagado localmente, mas falhou no Supabase: ' + e.message, 'error');
+                }
+            } else {
+                toast('Ticket ' + id + ' apagado (local)', 'success');
+            }
         }
 
         function onFieldEdit(id, field, el) {
